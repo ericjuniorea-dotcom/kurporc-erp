@@ -32,6 +32,8 @@ export type DatosVenta = {
   cobro?: { fecha: Date; cuentaFondosId: string | null; medioPago: string | null } | null;
   /** Engorde ya registró su BatchSale y descontó el lote: no repetir la baja. */
   bajaYaHecha?: boolean;
+  /** Salidas de lote ya creadas (Engorde) que hay que vincular a esta venta. */
+  salidasIds?: string[];
 };
 
 export class ErrorVenta extends Error {}
@@ -85,6 +87,7 @@ export async function registrarVenta(tx: Tx, d: DatosVenta) {
   // Baja de los animales de cada lote (kg e importe de cada lote en proporción a sus animales) y edad promedio ponderada
   let edadPromDias: number | null = null;
   let edadSuma = 0;
+  const salidas: string[] = [...(d.salidasIds ?? [])];
   for (const l of lotes) {
     const parte = l.cantidad / d.cantidad;
     if (!esEngorde) {
@@ -105,13 +108,14 @@ export async function registrarVenta(tx: Tx, d: DatosVenta) {
       }
     }
     if (!d.bajaYaHecha) {
-      await tx.batchSale.create({
+      const s = await tx.batchSale.create({
         data: {
           tenantId: d.organizacionId, nurseryBatchId: esEngorde ? null : l.loteId, growingBatchId: esEngorde ? l.loteId : null,
           saleDate: d.fechaSalida, animalCount: l.cantidad, totalWeightKg: Math.round(d.kgTotales * parte * 100) / 100,
           pricePerKg: Number(importe) / d.kgTotales, totalAmount: Math.round(Number(importe) * parte), buyerName: d.cliente, transferGuide: d.guiaTraslado ?? null,
         },
       });
+      salidas.push(s.id);
     }
   }
   if (!esEngorde && lotes.length) edadPromDias = Math.round(edadSuma / d.cantidad);
@@ -143,6 +147,7 @@ export async function registrarVenta(tx: Tx, d: DatosVenta) {
     },
   });
   await tx.movimiento.update({ where: { id: mov.id }, data: { origenId: venta.id } });
+  if (salidas.length) await tx.batchSale.updateMany({ where: { id: { in: salidas } }, data: { ventaId: venta.id } });
   // El flete es un gasto de la venta: queda en el libro como pendiente de pago
   if (d.fleteGs && d.fleteGs > 0n) {
     const catFlete = await tx.categoriaFinanciera.findFirst({ where: { nombre: "Flete de entrega", organizacionId: null } });

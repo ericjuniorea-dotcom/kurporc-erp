@@ -51,7 +51,7 @@ export default async function FinanzasLayout({ children }: { children: React.Rea
   return (
     <>
       <NavegacionFinanzas secciones={visibles.map(({ grupo, href, label }) => ({ grupo, href, label }))} />
-      <div style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 14, maxWidth: 1280 }}>{children}</div>
+      <div className="kp-finanzas" style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 14, maxWidth: 1280, minWidth: 0, width: "100%", boxSizing: "border-box" }}>{children}</div>
     </>
   );
 }

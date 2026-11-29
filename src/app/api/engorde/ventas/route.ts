@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
         organizacionId: tenantId, creadoPor: session.user.id, fechaSalida: new Date(saleDate), tipoVenta: "CERDO_TERMINADO",
         cantidad: count, kgTotales: totalKg, modoPrecio: "POR_KG", precioGs: BigInt(Math.round(precio)), destino: "FRIGORIFICO",
         cliente: (buyerName || "Cliente sin nombre").toString().slice(0, 120), loteEngordeId: growingBatchId,
-        guiaTraslado: transferGuide || null, bajaYaHecha: true,
+        guiaTraslado: transferGuide || null, bajaYaHecha: true, salidasIds: [v.id],
       });
       return v;
     });

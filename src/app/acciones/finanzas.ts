@@ -390,7 +390,9 @@ export async function anularVenta(id: string, motivo: string): Promise<R> {
     await conActor(session.user.id, async tx => {
       await tx.venta.update({ where: { id }, data: { estado: "ANULADA" } });
       await tx.movimiento.update({ where: { id: v.movimientoId }, data: { estado: "ANULADO", motivoAnulacion: `Venta anulada: ${texto}`, anuladoPor: session.user.id, anuladoEn: new Date() } });
-      // Los animales vuelven a cada lote del que salieron
+      // Los animales vuelven a cada lote del que salieron, y se quitan las salidas de lote que generó la venta
+      // (la venta queda ANULADA con quién, cuándo y por qué; la salida era solo su reflejo en el lote)
+      await tx.batchSale.deleteMany({ where: { ventaId: id } });
       const lotes = (Array.isArray(v.lotes) ? v.lotes : []) as { tipo: string; loteId: string; cantidad: number }[];
       if (lotes.length) {
         for (const l of lotes) {

@@ -611,3 +611,16 @@
 @keyframes kp-barra-avanza { 0% { transform: scaleX(0) } 100% { transform: scaleX(.92) } }
 @keyframes kp-barra-brillo { 0% { transform: translateX(-100%) } 100% { transform: translateX(400%) } }
 @media (prefers-reduced-motion: reduce) { .kp-barra-carga::before, .kp-barra-carga::after { animation: none; } .kp-barra-carga::before { transform: scaleX(.6); } }
+
+/* Finanzas: las tablas anchas se desplazan a izquierda y derecha dentro de su recuadro.
+   El recuadro tiene alto máximo para que la barra horizontal quede siempre a la vista;
+   el encabezado y la primera columna quedan fijos al desplazarse. */
+.kp-finanzas div:has(> table) { max-height: calc(100dvh - 190px); overflow: auto !important; overscroll-behavior-x: contain; max-width: 100%; }
+.kp-finanzas div:has(> table)::-webkit-scrollbar { width: 10px; height: 12px; }
+.kp-finanzas div:has(> table)::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 6px; border: 2px solid var(--bg-surface); }
+.kp-finanzas div:has(> table)::-webkit-scrollbar-track { background: var(--bg-base); }
+.kp-finanzas div:has(> table) > table > thead th { position: sticky; top: 0; z-index: 2; background: var(--bg-surface); }
+.kp-finanzas div:has(> table) > table > thead th:first-child { left: 0; z-index: 3; }
+.kp-finanzas div:has(> table) > table > tbody td:first-child,
+.kp-finanzas div:has(> table) > table > tfoot td:first-child { position: sticky; left: 0; z-index: 1; background: var(--bg-surface); }
+.kp-finanzas div:has(> table) > table > tbody tr:hover td:first-child { background: var(--bg-overlay); }

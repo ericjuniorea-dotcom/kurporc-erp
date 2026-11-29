@@ -1263,13 +1263,16 @@ model BatchSale {
   buyerName      String?
   transferGuide  String? // Guía de traslado
   employeeId     String?
+  ventaId        String?  @map("venta_id") @db.Uuid // la venta de Finanzas que generó esta salida (al anularla, la salida se quita)
   createdAt      DateTime @default(now())
 
   nurseryBatch NurseryBatch? @relation(fields: [nurseryBatchId], references: [id])
   growingBatch GrowingBatch? @relation(fields: [growingBatchId], references: [id])
+  venta        Venta?        @relation(fields: [ventaId], references: [id])
 
   @@index([tenantId])
   @@index([tenantId, codigo], map: "batch_sales_codigo_idx")
+  @@index([ventaId])
   @@map("batch_sales")
 }
 
@@ -2997,6 +3000,8 @@ model Venta {
   createdAt             DateTime  @default(now()) @map("created_at")
 
   organizacion Tenant @relation(fields: [organizacionId], references: [id], onDelete: Cascade)
+
+  salidasLote BatchSale[]
 
   @@index([organizacionId, fechaSalida])
   @@map("venta")
