@@ -301,6 +301,7 @@ model Tenant {
   ventas                Venta[]
   prestamos             Prestamo[]
   presupuestos          Presupuesto[]
+  gastosFijos           GastoFijo[]
   aportesPrevistos      AporteCapitalPrevisto[]
   evaluacionesInversion EvaluacionInversion[]
   parametrosFinancieros ParametrosFinancieros?
@@ -2868,6 +2869,9 @@ model Contraparte {
   telefono       String?
   email          String?
   tiendaId       String?  @map("tienda_id")
+  banco          String? // dónde se le paga
+  numeroCuenta   String?  @map("numero_cuenta")
+  titularCuenta  String?  @map("titular_cuenta")
   activa         Boolean  @default(true)
   createdAt      DateTime @default(now()) @map("created_at")
 
@@ -3014,6 +3018,7 @@ model Prestamo {
   unidadId          String   @map("unidad_id") @db.Uuid
   acreedorId        String   @map("acreedor_id") @db.Uuid
   concepto          String
+  numeroOperacion String? @map("numero_operacion") // número del préstamo en el banco
   montoRecibidoGs   BigInt   @map("monto_recibido_gs")
   cuotaMensualGs    BigInt   @map("cuota_mensual_gs")
   numeroCuotas      Int      @map("numero_cuotas")
@@ -3944,4 +3949,36 @@ model RepartoMes {
   @@unique([movimientoId, etapaCodigo])
   @@index([organizacionId, mes])
   @@map("reparto_mes")
+}
+
+/// Gasto fijo del mes (sueldos, internet, contadora…): cada mes genera su cuenta por pagar.
+model GastoFijo {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizacionId String   @map("organizacion_id")
+  concepto       String
+  categoriaId    String   @map("categoria_id") @db.Uuid
+  contraparteId  String?  @map("contraparte_id") @db.Uuid
+  montoGs        BigInt   @map("monto_gs")
+  diaVencimiento Int      @map("dia_vencimiento")
+  desdeMes       Int      @map("desde_mes")
+  activo         Boolean  @default(true)
+  creadoPor      String   @map("creado_por")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organizacion Tenant         @relation(fields: [organizacionId], references: [id], onDelete: Cascade)
+  meses        GastoFijoMes[]
+
+  @@index([organizacionId])
+  @@map("gasto_fijo")
+}
+
+model GastoFijoMes {
+  gastoFijoId  String @map("gasto_fijo_id") @db.Uuid
+  mes          Int
+  movimientoId String @map("movimiento_id") @db.Uuid
+
+  gastoFijo GastoFijo @relation(fields: [gastoFijoId], references: [id], onDelete: Cascade)
+
+  @@id([gastoFijoId, mes])
+  @@map("gasto_fijo_mes")
 }

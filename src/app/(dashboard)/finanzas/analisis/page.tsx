@@ -5,6 +5,8 @@ import { corteDelAnio, paginaFinanzas } from "@/lib/finanzas/pagina";
 import { flujoReal, mesDeFecha } from "@/lib/finanzas/planificacion";
 import { gs } from "@/lib/finanzas/calculos";
 import { SelectorAnio, TablaMensual, anioDe } from "../tabla-mensual";
+import { GraficoIngresosGastos } from "@/components/finanzas/grafico-ingresos-gastos";
+import { nombreMes } from "@/lib/finanzas/calculos";
 
 export const metadata = { title: "Análisis del año · Finanzas · KurPorc" };
 
@@ -34,14 +36,36 @@ export default async function AnalisisPage({ searchParams }: { searchParams: Pro
   const dist = Array.from(cats.entries()).sort((a, b) => (b[1] > a[1] ? 1 : -1));
   const totalGasto = dist.reduce((s, [, v]) => s + v, 0n);
   const max = dist[0]?.[1] ?? 0n;
+  // Costo operativo = gastos de la granja (balanceado + el resto); sin inversiones ni cuotas de préstamos
+  const operativo = meses.map((_, i) => balanceado[i] + resto[i]);
+  const hastaMes = meses.filter(m => m <= corte);
+  const totalIng = sumaB(ingresos) ?? 0n, totalOp = sumaB(operativo) ?? 0n;
+  const grafico = meses.filter(m => m <= corte).map((mes, i) => ({ mes: nombreMes(mes, true).slice(0, 3), ingresos: Number(ingresos[i]), gastos: Number(operativo[i]), resultado: Number(ingresos[i] - operativo[i]) }));
+  const tarjeta: React.CSSProperties = { background: "var(--bg-surface)", border: "0.5px solid var(--border-default)", borderRadius: "var(--radius-lg)" };
 
   return (
     <>
       <SelectorAnio anio={anio} base="/finanzas/analisis" />
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 10 }}>
+        {([["Ingresos del año", gs(totalIng)], ["Costo operativo del año", gs(totalOp)], ["Resultado operativo", gs(totalIng - totalOp)],
+          ["Costo operativo promedio por mes", hastaMes.length ? gs(totalOp / BigInt(hastaMes.length)) : "—"]] as const).map(([t, v]) => (
+          <div key={t} style={{ ...tarjeta, padding: "10px 12px" }}>
+            <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{t}</div>
+            <div style={{ fontSize: 16, fontWeight: 600, color: t === "Resultado operativo" ? (totalIng >= totalOp ? "var(--success-text)" : "var(--danger-text)") : "var(--text-primary)", fontVariantNumeric: "tabular-nums" }}>{v}</div>
+          </div>
+        ))}
+      </div>
+      <section style={{ ...tarjeta, padding: 14 }}>
+        <h3 style={{ margin: 0, fontSize: 13, fontWeight: 500, color: "var(--text-primary)" }}>Lo que entra y lo que se gasta, mes a mes ({anio})</h3>
+        <p style={{ margin: "2px 0 8px", fontSize: 11.5, color: "var(--text-muted)" }}>Costo operativo = balanceado + el resto de los gastos de la granja (sin inversiones ni cuotas de préstamos). La línea es el resultado de cada mes.</p>
+        <GraficoIngresosGastos datos={grafico} />
+      </section>
       <TablaMensual titulo={`Análisis ${anio}`} mesCorte={corte} filas={[
         { etiqueta: "Ingresos", valores: ingresos, total: sumaB(ingresos), formato: "gs" },
         { etiqueta: "Gastos de la granja sin balanceado", valores: resto, total: sumaB(resto), formato: "gs" },
         { etiqueta: "Balanceado", valores: balanceado, total: sumaB(balanceado), formato: "gs" },
+        { etiqueta: "Costo operativo (balanceado + resto)", valores: operativo, total: sumaB(operativo), formato: "gs", nivel: "sub" },
+        { etiqueta: "Resultado operativo (ingresos − costo operativo)", valores: meses.map((_, i) => ingresos[i] - operativo[i]), total: totalIng - totalOp, formato: "gs" },
         { etiqueta: "Inversión", valores: inversion, total: sumaB(inversion), formato: "gs" },
         { etiqueta: "Pago de deuda", valores: deuda, total: sumaB(deuda), formato: "gs" },
         { etiqueta: "Flujo del mes (real)", valores: flujo.map(m => m.flujoNeto), total: sumaB(flujo.map(m => m.flujoNeto)), formato: "gs", nivel: "sub" },

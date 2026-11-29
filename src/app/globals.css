@@ -31,6 +31,8 @@
   --radius:               8px;
 
   /* MODO CLARO */
+  --serie-1:        #2F6FD0; /* gráficos: primera serie (azul) */
+  --serie-2:        #D9822B; /* gráficos: segunda serie (naranja) */
   --bg-base:        #F5F5F4;
   --bg-surface:     #FFFFFF;
   --bg-elevated:    #FAFAF9;
@@ -109,6 +111,8 @@
   --ring:                 354 74% 37%;
 
   /* MODO OSCURO */
+  --serie-1:        #6AA0F0;
+  --serie-2:        #E8954A;
   --bg-base:        #0F0F0F;
   --bg-surface:     #161616;
   --bg-elevated:    #111111;
@@ -624,3 +628,24 @@
 .kp-finanzas div:has(> table) > table > tbody td:first-child,
 .kp-finanzas div:has(> table) > table > tfoot td:first-child { position: sticky; left: 0; z-index: 1; background: var(--bg-surface); }
 .kp-finanzas div:has(> table) > table > tbody tr:hover td:first-child { background: var(--bg-overlay); }
+
+/* Finanzas → PDF (imprimir → «Guardar como PDF»): solo el contenido, apaisado, tablas completas sin recortes */
+@media print {
+  @page { size: landscape; margin: 10mm; }
+  html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
+  body:has(.kp-finanzas) aside, body:has(.kp-finanzas) nav, body:has(.kp-finanzas) header, body:has(.kp-finanzas) [role="status"],
+  body:has(.kp-finanzas) button, .kp-no-imprimir { display: none !important; }
+  body:has(.kp-finanzas) div, body:has(.kp-finanzas) main { overflow: visible !important; height: auto !important; max-height: none !important; }
+  .kp-solo-imprimir { display: block !important; }
+  .kp-finanzas { padding: 0 !important; max-width: none !important; }
+  .kp-finanzas div:has(> table) > table > thead th, .kp-finanzas div:has(> table) > table td:first-child { position: static !important; }
+  .kp-finanzas table { font-size: 9.5px !important; min-width: 0 !important; width: 100% !important; }
+  .kp-finanzas tr { break-inside: avoid; }
+  .kp-finanzas section, .kp-finanzas article { break-inside: avoid-page; }
+}
+
+/* Filas desplegables (details/summary) */
+.kp-desplegable > summary::-webkit-details-marker { display: none; }
+.kp-desplegable[open] > summary .kp-flecha { transform: rotate(90deg); }
+.kp-desplegable > summary .kp-flecha { display: inline-block; transition: transform .15s; }
+.kp-desplegable > summary:hover { background: var(--bg-overlay); }

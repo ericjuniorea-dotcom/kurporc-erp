@@ -18,14 +18,16 @@ export default async function InversionesPage() {
   ]);
   const tipoUnidad = new Map(unidades.map(u => [u.id, u.tipo]));
   const historica = (m: (typeof movs)[number]) => m.fecha.getTime() <= corte.getTime();
-  const grupos = new Map<string, { categoria: string; detalle: string; hist: bigint; nueva: bigint }>();
+  // Una fila por categoría con su total; al tocarla se despliega en qué se gastó (cada inversión con su fecha)
+  const grupos = new Map<string, { categoria: string; hist: bigint; nueva: bigint; items: (typeof movs)[number][] }>();
   for (const m of movs) {
-    const k = `${m.categoria.nombre}|${m.subcategoria ?? ""}`;
-    const g = grupos.get(k) ?? { categoria: m.categoria.nombre, detalle: m.subcategoria ?? "—", hist: 0n, nueva: 0n };
+    const g = grupos.get(m.categoria.nombre) ?? { categoria: m.categoria.nombre, hist: 0n, nueva: 0n, items: [] };
     if (historica(m)) g.hist += m.montoGs; else g.nueva += m.montoGs;
-    grupos.set(k, g);
+    g.items.push(m);
+    grupos.set(m.categoria.nombre, g);
   }
-  const filas = Array.from(grupos.values()).sort((a, b) => a.categoria.localeCompare(b.categoria));
+  const filas = Array.from(grupos.values()).sort((a, b) => (b.hist + b.nueva > a.hist + a.nueva ? 1 : -1));
+  const fechaTxt = (f: Date) => f.toISOString().slice(0, 10).split("-").reverse().join("/");
   const total = movs.reduce((s, m) => s + m.montoGs, 0n);
   const hist = movs.filter(historica).reduce((s, m) => s + m.montoGs, 0n);
   const granja = movs.filter(m => tipoUnidad.get(m.unidadId) === "GRANJA").reduce((s, m) => s + m.montoGs, 0n);
@@ -52,24 +54,41 @@ export default async function InversionesPage() {
           </div>
         ))}
       </div>
-      <div style={{ ...tarjeta, overflowX: "auto" }}>
-        <div style={{ padding: "12px 14px 4px", fontSize: 13, fontWeight: 500, color: "var(--text-primary)" }}>¿Cuánto costó poner en marcha la granja?</div>
-        <table className="kp-table" style={{ minWidth: 700 }}>
-          <thead><tr><th>Categoría</th><th>Detalle</th><th style={{ textAlign: "right" }}>Histórica</th><th style={{ textAlign: "right" }}>Nueva</th><th style={{ textAlign: "right" }}>Total</th><th style={{ textAlign: "right" }}>%</th></tr></thead>
-          <tbody>
-            {filas.map(f => (
-              <tr key={`${f.categoria}|${f.detalle}`}>
-                <td style={{ color: "var(--text-primary)" }}>{f.categoria}</td><td>{f.detalle}</td>
-                <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{gs(f.hist)}</td>
-                <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{gs(f.nueva)}</td>
-                <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 500 }}>{gs(f.hist + f.nueva)}</td>
-                <td style={{ textAlign: "right" }}>{pct(f.hist + f.nueva)}</td>
-              </tr>
-            ))}
-            {filas.length === 0 && <tr><td colSpan={6} style={{ padding: 16, color: "var(--text-muted)" }}>Sin inversiones cargadas. Se cargan en Movimientos con tipo «Inversión».</td></tr>}
-          </tbody>
-        </table>
-      </div>
+      <section style={{ ...tarjeta, padding: "12px 14px" }}>
+        <h3 style={{ margin: 0, fontSize: 13, fontWeight: 500, color: "var(--text-primary)" }}>¿Cuánto costó poner en marcha la granja?</h3>
+        <p style={{ margin: "2px 0 8px", fontSize: 11.5, color: "var(--text-muted)" }}>Tocá una categoría para ver en qué se gastó.</p>
+        {filas.length === 0 && <div style={{ padding: 8, fontSize: 12.5, color: "var(--text-muted)" }}>Sin inversiones cargadas. Se cargan en Movimientos con tipo «Inversión».</div>}
+        {filas.map(f => (
+          <details key={f.categoria} className="kp-desplegable" style={{ borderTop: "0.5px solid var(--border-default)" }}>
+            <summary style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 2px", cursor: "pointer", listStyle: "none" }}>
+              <span className="kp-flecha" aria-hidden style={{ fontSize: 10, color: "var(--text-muted)", width: 10 }}>▶</span>
+              <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: "var(--text-primary)" }}>{f.categoria} <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>· {f.items.length} {f.items.length === 1 ? "compra" : "compras"}</span></span>
+              <span style={{ fontSize: 13, fontWeight: 500, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{gs(f.hist + f.nueva)}</span>
+              <span style={{ fontSize: 11.5, color: "var(--text-muted)", width: 48, textAlign: "right" }}>{pct(f.hist + f.nueva)}</span>
+            </summary>
+            <div style={{ overflowX: "auto", paddingBottom: 8 }}>
+              <table className="kp-table" style={{ minWidth: 560 }}>
+                <thead><tr><th>Fecha</th><th>En qué</th><th>Detalle</th><th style={{ textAlign: "right" }}>Monto</th></tr></thead>
+                <tbody>
+                  {f.items.map(m => (
+                    <tr key={m.id} style={{ color: historica(m) ? undefined : "var(--text-muted)" }}>
+                      <td style={{ whiteSpace: "nowrap" }}>{fechaTxt(m.fecha)}{!historica(m) && " · prevista"}</td>
+                      <td>{m.concepto}</td>
+                      <td>{m.subcategoria || "—"}</td>
+                      <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{gs(m.montoGs)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        ))}
+        {filas.length > 0 && (
+          <div style={{ display: "flex", justifyContent: "space-between", padding: "10px 2px 0", borderTop: "0.5px solid var(--border-default)", fontSize: 13, fontWeight: 600 }}>
+            <span>Total</span><span style={{ fontVariantNumeric: "tabular-nums" }}>{gs(total)}</span>
+          </div>
+        )}
+      </section>
       {fichas.length > 0 && (
         <div style={{ ...tarjeta, overflowX: "auto" }}>
           <div style={{ padding: "12px 14px 4px", fontSize: 13, fontWeight: 500, color: "var(--text-primary)" }}>Fichas de activo</div>

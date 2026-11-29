@@ -4,6 +4,7 @@ import { getSession } from "@/lib/auth/config";
 import { asegurarFinanzas } from "@/lib/finanzas/datos";
 import { materializarCuotas } from "@/lib/finanzas/plan-datos";
 import { NavegacionFinanzas, type SeccionFinanzas } from "./navegacion";
+import { DescargarFinanzas } from "@/components/finanzas/descargar";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,7 @@ const SECCIONES: (SeccionFinanzas & { permiso: string })[] = [
   { grupo: "Día a día", href: "/finanzas/movimientos", label: "Movimientos", permiso: "finanzas.movimientos.ver" },
   { grupo: "Día a día", href: "/finanzas/caja-bancos", label: "Caja y bancos", permiso: "finanzas.caja_bancos.ver" },
   { grupo: "Día a día", href: "/finanzas/pagar", label: "Por pagar", permiso: "finanzas.pagar.ver" },
+  { grupo: "Día a día", href: "/finanzas/gastos-fijos", label: "Gastos fijos", permiso: "finanzas.pagar.ver" },
   { grupo: "Día a día", href: "/finanzas/cobrar", label: "Por cobrar", permiso: "finanzas.cobrar.ver" },
   { grupo: "Día a día", href: "/finanzas/ventas", label: "Ventas", permiso: "ventas.ventas.ver" },
   { grupo: "Día a día", href: "/finanzas/compra-animales", label: "Compra de animales", permiso: "finanzas.movimientos.ver" },
@@ -51,7 +53,7 @@ export default async function FinanzasLayout({ children }: { children: React.Rea
   return (
     <>
       <NavegacionFinanzas secciones={visibles.map(({ grupo, href, label }) => ({ grupo, href, label }))} />
-      <div className="kp-finanzas" style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 14, maxWidth: 1280, minWidth: 0, width: "100%", boxSizing: "border-box" }}>{children}</div>
+      <div className="kp-finanzas" style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 14, maxWidth: 1280, minWidth: 0, width: "100%", boxSizing: "border-box" }}><DescargarFinanzas />{children}</div>
     </>
   );
 }

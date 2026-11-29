@@ -14,21 +14,23 @@ export async function unidadParaCategoria(org: string, unidadDefault: string) {
 
 const materializadas = new Map<string, number>();
 /**
- * Cada cuota que vence genera su movimiento "Pago de cuota de préstamo" (pendiente; si es débito
- * automático, pagado en la fecha). Se corre al entrar a Finanzas, como máximo cada 10 minutos por organización.
+ * Lo que hay que pagar en el mes aparece en Por pagar desde el primer día del mes:
+ * · cada cuota de préstamo que vence este mes genera su "Pago de cuota de préstamo" pendiente. Con débito automático
+ *   también queda pendiente hasta que se confirme que el banco debitó (el banco puede no debitar si la cuenta no tiene saldo);
+ * · cada gasto fijo activo (sueldos, internet, contadora…) genera su cuenta pendiente con vencimiento en su día.
+ * Se corre al entrar a Finanzas, como máximo cada 10 minutos por organización.
  */
 export async function materializarCuotas(org: string, actorId: string) {
   if ((materializadas.get(org) ?? 0) > Date.now() - 10 * 60_000) return;
   materializadas.set(org, Date.now());
   const hoy = hoyUTC();
+  const finDeMes = new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth() + 1, 0));
   const cuotas = await prisma.cuotaPrestamo.findMany({
-    where: { movimientoId: null, vencimiento: { lte: hoy }, prestamo: { organizacionId: org, estado: "VIGENTE" } },
+    where: { movimientoId: null, vencimiento: { lte: finDeMes }, prestamo: { organizacionId: org, estado: "VIGENTE" } },
     include: { prestamo: true }, orderBy: { vencimiento: "asc" }, take: 200,
   });
-  if (!cuotas.length) return;
-  const cat = await prisma.categoriaFinanciera.findFirst({ where: { nombre: "Pago de cuota de préstamo", organizacionId: null } });
-  if (!cat) return;
-  for (const c of cuotas) {
+  const cat = cuotas.length ? await prisma.categoriaFinanciera.findFirst({ where: { nombre: "Pago de cuota de préstamo", organizacionId: null } }) : null;
+  if (cat) for (const c of cuotas) {
     try {
       await prisma.$transaction(async tx => {
         await tx.$executeRaw`select set_config('app.actor_id', ${actorId}, true)`;
@@ -41,14 +43,41 @@ export async function materializarCuotas(org: string, actorId: string) {
             medioPago: p.debitoAutomatico ? "DEBITO_AUTOMATICO" : null, cuentaFondosId: p.cuentaDebitoId, creadoPor: actorId,
           },
         });
-        if (p.debitoAutomatico) {
-          await tx.pagoMovimiento.create({ data: { movimientoId: m.id, fechaPago: c.vencimiento, montoGs: c.montoGs, cuentaFondosId: p.cuentaDebitoId, medioPago: "DEBITO_AUTOMATICO", creadoPor: actorId } });
-        }
         await tx.cuotaPrestamo.update({ where: { id: c.id }, data: { movimientoId: m.id } });
       });
     } catch (e) {
       // Un mes cerrado u otra regla de la base: la cuota queda para revisar a mano
       console.error("[cuotas]", c.id, e instanceof Error ? e.message : e);
+    }
+  }
+  await materializarGastosFijos(org, actorId, hoy);
+}
+
+/** Cada gasto fijo activo genera una sola vez por mes su cuenta por pagar (vence el día indicado; si el mes es más corto, el último día). */
+async function materializarGastosFijos(org: string, actorId: string, hoy: Date) {
+  const mes = mesDe(hoy);
+  const fijos = await prisma.gastoFijo.findMany({ where: { organizacionId: org, activo: true, desdeMes: { lte: mes }, meses: { none: { mes } } } });
+  if (!fijos.length) return;
+  const cats = await prisma.categoriaFinanciera.findMany({ where: { id: { in: fijos.map(f => f.categoriaId) } }, select: { id: true, tipo: true, unidadDefault: true } });
+  for (const f of fijos) {
+    try {
+      const cat = cats.find(c => c.id === f.categoriaId);
+      if (!cat) continue;
+      const u = await unidadParaCategoria(org, cat.unidadDefault);
+      if (!u) continue;
+      const y = hoy.getUTCFullYear(), mm = hoy.getUTCMonth();
+      const vence = new Date(Date.UTC(y, mm, Math.min(f.diaVencimiento, new Date(Date.UTC(y, mm + 1, 0)).getUTCDate())));
+      await prisma.$transaction(async tx => {
+        await tx.$executeRaw`select set_config('app.actor_id', ${actorId}, true)`;
+        const m = await tx.movimiento.create({ data: {
+          organizacionId: org, unidadId: u.id, granjaId: u.granjaId, fecha: vence, fechaVencimiento: vence, tipo: cat.tipo,
+          concepto: f.concepto, categoriaId: f.categoriaId, contraparteId: f.contraparteId, montoGs: f.montoGs, estado: "PENDIENTE",
+          origen: "PROVISION", origenId: f.id, observacion: "Gasto fijo del mes", creadoPor: actorId,
+        } });
+        await tx.gastoFijoMes.create({ data: { gastoFijoId: f.id, mes, movimientoId: m.id } });
+      });
+    } catch (e) {
+      console.error("[gastos fijos]", f.id, e instanceof Error ? e.message : e);
     }
   }
 }

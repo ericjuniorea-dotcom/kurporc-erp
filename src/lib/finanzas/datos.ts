@@ -32,10 +32,10 @@ export async function asegurarFinanzas(org: string) {
 export async function pagosConSigno(org: string) {
   const pagos = await prisma.pagoMovimiento.findMany({
     where: { movimiento: { organizacionId: org, estado: { not: "ANULADO" } } },
-    select: { montoGs: true, fechaPago: true, cuentaFondosId: true, movimiento: { select: { signo: true, cuentaFondosId: true, esInterno: true } } },
+    select: { montoGs: true, fechaPago: true, cuentaFondosId: true, medioPago: true, movimiento: { select: { signo: true, cuentaFondosId: true, esInterno: true } } },
   });
   return pagos.map(p => ({
-    montoGs: p.montoGs, fechaPago: p.fechaPago, signo: p.movimiento.signo,
+    montoGs: p.montoGs, fechaPago: p.fechaPago, signo: p.movimiento.signo, medioPago: p.medioPago,
     cuentaFondosId: p.cuentaFondosId ?? p.movimiento.cuentaFondosId, esInterno: p.movimiento.esInterno,
   }));
 }
@@ -58,7 +58,12 @@ export async function cuentasConSaldo(org: string) {
       declarado: ultimo ? { fecha: ultimo.fecha, saldoGs: ultimo.saldoGs, diferenciaGs: ultimo.saldoGs - calculadoAlDeclarar! } : null,
     };
   });
-  const sinAsignar = pagos.filter(p => !p.cuentaFondosId).reduce((s, p) => s + (p.signo > 0 ? p.montoGs : -p.montoGs), 0n);
+  // Pagos sin cuenta: solo los posteriores al último saldo real cargado (lo anterior ya está dentro de ese saldo) y sin las
+  // compensaciones con un proveedor (CREDITO_PROVEEDOR: no mueven plata)
+  const cortes = cuentas.filter(c => c.activa && c.fechaSaldoInicial).map(c => c.fechaSaldoInicial!.getTime());
+  const desdeCorte = cortes.length ? Math.max(...cortes) : -Infinity;
+  const sinAsignar = pagos.filter(p => !p.cuentaFondosId && p.medioPago !== "CREDITO_PROVEEDOR" && p.fechaPago.getTime() >= desdeCorte)
+    .reduce((s, p) => s + (p.signo > 0 ? p.montoGs : -p.montoGs), 0n);
   return { cuentas: filas, sinAsignarGs: sinAsignar };
 }
 
@@ -68,8 +73,8 @@ export async function pendientes(org: string, esCobro: boolean) {
     where: { organizacionId: org, estado: esCobro ? "POR_COBRAR" : "PENDIENTE" },
     orderBy: [{ fechaVencimiento: { sort: "asc", nulls: "last" } }, { fecha: "asc" }],
     select: {
-      id: true, fecha: true, fechaVencimiento: true, concepto: true, montoGs: true, facturaNumero: true, observacion: true, tipo: true, origen: true,
-      categoria: { select: { nombre: true } }, contraparte: { select: { nombre: true } },
+      id: true, fecha: true, fechaVencimiento: true, concepto: true, montoGs: true, facturaNumero: true, observacion: true, tipo: true, origen: true, origenId: true, medioPago: true,
+      categoria: { select: { nombre: true } }, contraparte: { select: { nombre: true, banco: true, numeroCuenta: true, titularCuenta: true } },
       pagos: { select: { montoGs: true, fechaPago: true } },
     },
   });
