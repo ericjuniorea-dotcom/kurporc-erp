@@ -10,7 +10,7 @@ import { MEDIOS } from "../movimientos/libro";
 import { InputNumero } from "@/components/ui/input-numero";
 
 type Venta = { id: string; fecha: string; tipo: string; cantidad: number; kg: number; importeGs: string; destino: string; cliente: string; edad: number | null; remito: string; estado: string };
-type Lote = { id: string; batchCode: string; currentCount: number };
+type Lote = { id: string; batchCode: string; currentCount: number; dias: number };
 const TIPOS: Record<string, string> = { LECHONES: "Lechones", MATRIZ_DESCARTE: "Matriz de descarte", REPRODUCTOR: "Reproductor", DOSIS_SEMINALES: "Dosis seminales", CERDO_TERMINADO: "Cerdos terminados", OTRO: "Otro" };
 const DESTINOS: Record<string, string> = { ENGORDE: "Engorde", CONSUMO: "Consumo", CARNEADO: "Carneado", REPRODUCCION: "Reproducción", FRIGORIFICO: "Frigorífico" };
 const tarjeta: React.CSSProperties = { background: "var(--bg-surface)", border: "0.5px solid var(--border-default)", borderRadius: "var(--radius-lg)" };
@@ -148,7 +148,7 @@ function FormularioVenta(p: Parameters<typeof PanelVentas>[0] & { onCerrar: () =
                 <select className="kp-input" style={{ flex: "1 1 190px", minWidth: 0 }} aria-label={`Lote ${i + 1}`} value={x.loteId}
                   onChange={e => setFilas(fs => fs.map((y, j) => j === i ? { loteId: e.target.value, cantidad: y.cantidad || (e.target.value ? String(lotes.find(z => z.id === e.target.value)?.currentCount ?? "") : "") } : y))}>
                   <option value="">{i === 0 ? "Sin lote" : "Elegí el lote…"}</option>
-                  {lotes.filter(y => !usados.has(y.id)).map(y => <option key={y.id} value={y.id}>{y.batchCode} · {y.currentCount} animales</option>)}
+                  {lotes.filter(y => !usados.has(y.id)).map(y => <option key={y.id} value={y.id}>{y.batchCode} · {y.currentCount} animales · {y.dias} {y.dias === 1 ? "día" : "días"} alojado</option>)}
                 </select>
                 {x.loteId && <InputNumero className="kp-input" inputMode="numeric" aria-label={`Animales del lote ${i + 1}`} placeholder="Cantidad" style={{ width: 110 }} value={x.cantidad}
                   onChange={e => setFilas(fs => fs.map((y, j) => j === i ? { ...y, cantidad: e.target.value.replace(/\D/g, "") } : y))} />}
