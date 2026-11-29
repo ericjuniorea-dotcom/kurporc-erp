@@ -279,7 +279,14 @@ function FormularioMovimiento(p: Props & { onCerrar: () => void; onListo: (t: st
           </select>
         </Campo>
         <Campo label="Subcategoría">
-          <input className="kp-input" list="subcats" value={f.subcategoria} onChange={e => set("subcategoria", e.target.value)} maxLength={80} />
+          {f.tipo === "INVERSION" && (
+            <select className="kp-input" aria-label="Módulo de la inversión" style={{ marginBottom: 6 }} value={/^([A-ZÁÉÍÓÚ]+) \/ /.exec(f.subcategoria)?.[1] ?? ""}
+              onChange={e => set("subcategoria", (e.target.value ? `${e.target.value} / ` : "") + f.subcategoria.replace(/^[A-ZÁÉÍÓÚ]+ \/ /, ""))}>
+              <option value="">Módulo: general de la granja</option>
+              {[["GESTACION", "Gestación"], ["PARIDERA", "Maternidad (paridera)"], ["INICIACION", "Iniciación"], ["ENGORDE", "Engorde"], ["CASA", "Casa"]].map(([k, t]) => <option key={k} value={k}>Módulo: {t}</option>)}
+            </select>
+          )}
+          <input className="kp-input" list="subcats" value={f.subcategoria} onChange={e => set("subcategoria", e.target.value)} maxLength={80} placeholder={f.tipo === "INVERSION" ? "Rubro: techo, piso, jaulas…" : undefined} />
           <datalist id="subcats">{cat?.subcategorias.map(s => <option key={s} value={s} />)}</datalist>
         </Campo>
         <Campo label="Cantidad" ancho={110}><InputNumero className="kp-input" inputMode="decimal" value={f.cantidad} onChange={e => set("cantidad", e.target.value)} placeholder="opcional" /></Campo>

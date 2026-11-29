@@ -34,6 +34,9 @@ export async function materializarCuotas(org: string, actorId: string) {
     try {
       await prisma.$transaction(async tx => {
         await tx.$executeRaw`select set_config('app.actor_id', ${actorId}, true)`;
+        // Reservar la cuota primero: si otra pantalla abierta al mismo tiempo ya la generó, no se crea otra (antes se duplicaban)
+        const libre = await tx.$queryRaw<{ id: string }[]>`select id from cuota_prestamo where id = ${c.id}::uuid and movimiento_id is null for update skip locked`;
+        if (!libre.length) return;
         const p = c.prestamo;
         const m = await tx.movimiento.create({
           data: {
@@ -43,7 +46,8 @@ export async function materializarCuotas(org: string, actorId: string) {
             medioPago: p.debitoAutomatico ? "DEBITO_AUTOMATICO" : null, cuentaFondosId: p.cuentaDebitoId, creadoPor: actorId,
           },
         });
-        await tx.cuotaPrestamo.update({ where: { id: c.id }, data: { movimientoId: m.id } });
+        const r = await tx.cuotaPrestamo.updateMany({ where: { id: c.id, movimientoId: null }, data: { movimientoId: m.id } });
+        if (r.count !== 1) throw new Error("La cuota ya tenía su movimiento");
       });
     } catch (e) {
       // Un mes cerrado u otra regla de la base: la cuota queda para revisar a mano
