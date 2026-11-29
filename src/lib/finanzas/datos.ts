@@ -1,5 +1,6 @@
 // Consultas de Finanzas (Fase 8). Todas reciben la organización y filtran por ella.
 import "server-only";
+import { cache } from "react";
 import prisma from "@/lib/db/prisma";
 import { hoyUTC, saldoCuenta } from "./calculos";
 
@@ -29,7 +30,7 @@ export async function asegurarFinanzas(org: string) {
 }
 
 /** Pagos de la organización con el signo de su movimiento (para saldos y flujo de caja). */
-export async function pagosConSigno(org: string) {
+async function pagosConSignoSin(org: string) {
   const pagos = await prisma.pagoMovimiento.findMany({
     where: { movimiento: { organizacionId: org, estado: { not: "ANULADO" } } },
     select: { montoGs: true, fechaPago: true, cuentaFondosId: true, medioPago: true, movimiento: { select: { signo: true, cuentaFondosId: true, esInterno: true } } },
@@ -41,7 +42,7 @@ export async function pagosConSigno(org: string) {
 }
 
 /** Cuentas de fondos con saldo calculado y último saldo declarado. */
-export async function cuentasConSaldo(org: string) {
+async function cuentasConSaldoSin(org: string) {
   const [cuentas, pagos, declarados] = await Promise.all([
     prisma.cuentaFondos.findMany({ where: { organizacionId: org }, orderBy: [{ activa: "desc" }, { tipo: "asc" }, { nombre: "asc" }] }),
     pagosConSigno(org),
@@ -68,7 +69,7 @@ export async function cuentasConSaldo(org: string) {
 }
 
 /** Movimientos con saldo pendiente (base de Cuentas por pagar y por cobrar). */
-export async function pendientes(org: string, esCobro: boolean) {
+async function pendientesSin(org: string, esCobro: boolean) {
   const movs = await prisma.movimiento.findMany({
     where: { organizacionId: org, estado: esCobro ? "POR_COBRAR" : "PENDIENTE" },
     orderBy: [{ fechaVencimiento: { sort: "asc", nulls: "last" } }, { fecha: "asc" }],
@@ -83,3 +84,12 @@ export async function pendientes(org: string, esCobro: boolean) {
     return { ...m, pagadoGs: pagado, saldoGs: m.montoGs - pagado };
   });
 }
+
+/** pagosConSigno una sola vez por pantalla (varios indicadores lo piden en el mismo pedido). */
+export const pagosConSigno = cache(pagosConSignoSin);
+
+/** cuentasConSaldo una sola vez por pantalla (varios indicadores lo piden en el mismo pedido). */
+export const cuentasConSaldo = cache(cuentasConSaldoSin);
+
+/** pendientes una sola vez por pantalla (varios indicadores lo piden en el mismo pedido). */
+export const pendientes = cache(pendientesSin);

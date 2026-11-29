@@ -21,7 +21,7 @@ export default async function VentasPage({ searchParams }: { searchParams: Promi
     prisma.contraparte.findMany({ where: { organizacionId: org, tipo: { in: ["CLIENTE", "AMBOS"] } }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
     prisma.cuentaFondos.findMany({ where: { organizacionId: org, activa: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true, tipo: true } }),
     // Control (8.5): ventas confirmadas = ingresos por ventas en el libro
-    prisma.movimiento.aggregate({ where: { organizacionId: org, origen: "VENTA", estado: { not: "ANULADO" }, fecha: { gte: desde, lt: hasta } }, _sum: { montoGs: true } }),
+    prisma.movimiento.aggregate({ where: { organizacionId: org, tipo: "INGRESO", estado: { not: "ANULADO" }, fecha: { gte: desde, lt: hasta }, OR: [{ origen: "VENTA" }, { categoria: { nombre: { startsWith: "Venta de" } } }] }, _sum: { montoGs: true } }),
   ]);
   const nombreCliente = new Map(clientes.map(c => [c.id, c.nombre]));
   const totalVentas = ventas.filter(v => v.estado === "CONFIRMADA").reduce((s, v) => s + v.importeGs, 0n);

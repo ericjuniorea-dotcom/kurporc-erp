@@ -1,5 +1,6 @@
 // Datos de planificación (Fase 8, parte 3): presupuesto, cuotas de préstamos y proyección de caja.
 import "server-only";
+import { cache } from "react";
 import prisma from "@/lib/db/prisma";
 import { cuentasConSaldo, pendientes } from "./datos";
 import { hoyUTC, mesDe, mesDePago } from "./calculos";
@@ -87,7 +88,7 @@ async function materializarGastosFijos(org: string, actorId: string, hoy: Date) 
 }
 
 /** Préstamos con sus cuotas y si cada una está pagada (su movimiento quedó PAGADO). */
-export async function prestamosDe(org: string) {
+async function prestamosDeSin(org: string) {
   const prestamos = await prisma.prestamo.findMany({ where: { organizacionId: org }, orderBy: { primerVencimiento: "asc" }, include: { cuotas: { orderBy: { numero: "asc" } } } });
   const movIds = prestamos.flatMap(p => p.cuotas.map(c => c.movimientoId).filter((x): x is string => !!x));
   const movs = movIds.length ? await prisma.movimiento.findMany({ where: { id: { in: movIds } }, select: { id: true, estado: true } }) : [];
@@ -101,7 +102,7 @@ export async function prestamosDe(org: string) {
 }
 
 /** Todo lo que necesita la proyección de caja (8.15), desde el mes siguiente al corte. */
-export async function datosProyeccion(org: string, meses = 15) {
+async function datosProyeccionSin(org: string, meses = 15) {
   const corte = hoyUTC();
   const desde = sumarMeses(mesDe(corte), 1);
   const hasta = sumarMeses(desde, meses - 1);
@@ -151,3 +152,9 @@ export async function datosProyeccion(org: string, meses = 15) {
     cuotaActual: cuotas.get(desde) ?? 0n,
   };
 }
+
+/** prestamosDe una sola vez por pantalla (varios indicadores lo piden en el mismo pedido). */
+export const prestamosDe = cache(prestamosDeSin);
+
+/** datosProyeccion una sola vez por pantalla (varios indicadores lo piden en el mismo pedido). */
+export const datosProyeccion = cache(datosProyeccionSin);

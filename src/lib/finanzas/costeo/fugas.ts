@@ -18,14 +18,28 @@ export async function fugas(org: string, desde: number, hasta: number) {
   const meses: number[] = [];
   for (let m = desde; m <= hasta; m = siguiente(m)) meses.push(m);
   const ini = inicioMes(desde), fin = inicioMes(siguiente(hasta));
-  const params = await prisma.parametrosFinancieros.findUnique({ where: { organizacionId: org } });
+  // Todas las lecturas a la vez (antes iban una detrás de otra)
+  const prev = new Date(ini.getTime() - 92 * 86_400_000);
+  const [params, costos, consumos, conteos, compras, productos, paradasR, muertesLact, muertesIni, partos, otros, totalGasto] = await Promise.all([
+    prisma.parametrosFinancieros.findUnique({ where: { organizacionId: org } }),
+    costosPorEtapa(org, desde, hasta),
+    prisma.feedRecord.findMany({ where: { tenantId: org, anuladoEn: null, recordDate: { gte: ini, lt: fin }, feedType: { modulo: { in: ["GESTACION", "MATERNIDAD_HEMBRAS"] } } },
+      select: { quantityKg: true, feedType: { select: { modulo: true, productoBalanceadoId: true } } } }),
+    prisma.conteoInventario.findMany({ where: { tenantId: org, fecha: { gte: ini, lt: fin } }, select: { fecha: true, diferenciaGs: true, valorSistemaGs: true } }),
+    prisma.movimiento.findMany({ where: { organizacionId: org, estado: { not: "ANULADO" }, tipo: "GASTO", cantidad: { gt: 0 }, fecha: { gte: prev, lt: fin } },
+      select: { fecha: true, montoGs: true, cantidad: true, unidadMedida: true, productoSanitarioId: true, categoria: { select: { id: true, nombre: true } } } }),
+    prisma.productoInventario.findMany({ where: { tenantId: org }, select: { id: true, nombre: true } }),
+    resumenParadas(org).catch(() => null),
+    prisma.pigletDeath.aggregate({ where: { tenantId: org, deathDatetime: { gte: ini, lt: fin } }, _sum: { quantity: true } }),
+    prisma.animalEvent.findMany({ where: { tenantId: org, eventType: "DEATH", moduleSource: "RECRIA", eventDate: { gte: ini, lt: fin } }, select: { metadata: true } }),
+    prisma.farrowingEvent.aggregate({ where: { tenantId: org, startDatetime: { gte: ini, lt: fin } }, _sum: { bornAlive: true } }),
+    prisma.movimiento.aggregate({ where: { organizacionId: org, mes: { gte: desde, lte: hasta }, estado: { not: "ANULADO" }, tipo: "GASTO", subcategoriaGasto: { codigo: "OTR-01" } }, _sum: { montoGs: true } }),
+    prisma.movimiento.aggregate({ where: { organizacionId: org, mes: { gte: desde, lte: hasta }, estado: { not: "ANULADO" }, tipo: "GASTO" }, _sum: { montoGs: true } }),
+  ]);
   const lista: Fuga[] = [];
-  const costos = await costosPorEtapa(org, desde, hasta);
   const censos = costos.censos as Record<number, Record<string, number>>;
 
   // 1) Desvío de alimento (cerdas): consumo cargado vs teórico (kg/día de Parámetros × cerdas × días)
-  const consumos = await prisma.feedRecord.findMany({ where: { tenantId: org, anuladoEn: null, recordDate: { gte: ini, lt: fin }, feedType: { modulo: { in: ["GESTACION", "MATERNIDAD_HEMBRAS"] } } },
-    select: { quantityKg: true, feedType: { select: { modulo: true, productoBalanceadoId: true } } } });
   const precioKg = async (productoId: string | null, dieta: string) => {
     if (productoId) { const p = await prisma.productoInventario.findUnique({ where: { id: productoId }, select: { costoPromedio: true } }); if (p?.costoPromedio) return Number(p.costoPromedio); }
     const c = await prisma.movimiento.aggregate({ where: { organizacionId: org, estado: { not: "ANULADO" }, categoria: { dieta }, cantidad: { gt: 0 }, fecha: { gte: new Date(ini.getTime() - 120 * 86_400_000), lt: fin } }, _sum: { montoGs: true, cantidad: true } });
@@ -49,7 +63,6 @@ export async function fugas(org: string, desde: number, hasta: number) {
   }
 
   // 2) Diferencias de inventario (conteos físicos)
-  const conteos = await prisma.conteoInventario.findMany({ where: { tenantId: org, fecha: { gte: ini, lt: fin } }, select: { fecha: true, diferenciaGs: true, valorSistemaGs: true } });
   const faltante = conteos.reduce((s, c) => s + Math.min(0, Number(c.diferenciaGs)), 0);
   if (faltante < 0) {
     const valor = conteos.reduce((s, c) => s + Number(c.valorSistemaGs), 0);
@@ -59,10 +72,7 @@ export async function fugas(org: string, desde: number, hasta: number) {
   }
 
   // 3) Suba de precio por insumo: precio por unidad del período vs los 3 meses anteriores (más de 10 %)
-  const prev = new Date(ini.getTime() - 92 * 86_400_000);
-  const compras = await prisma.movimiento.findMany({ where: { organizacionId: org, estado: { not: "ANULADO" }, tipo: "GASTO", cantidad: { gt: 0 }, fecha: { gte: prev, lt: fin } },
-    select: { fecha: true, montoGs: true, cantidad: true, unidadMedida: true, productoSanitarioId: true, categoria: { select: { id: true, nombre: true } } } });
-  const nombresProd = new Map((await prisma.productoInventario.findMany({ where: { tenantId: org }, select: { id: true, nombre: true } })).map(p => [p.id, p.nombre]));
+  const nombresProd = new Map(productos.map(p => [p.id, p.nombre]));
   const porCat = new Map<string, { nombre: string; unidad: string; antes: [number, number]; ahora: [number, number] }>();
   for (const c of compras) {
     // Mismo insumo: misma categoría, misma unidad y, en Sanidad, el mismo producto (si no, se mezclan vacunas distintas)
@@ -85,21 +95,15 @@ export async function fugas(org: string, desde: number, hasta: number) {
   }
 
   // 4) Cerdas paradas (hoy): días sin gestar ni lactar × costo diario
-  try {
-    const r = await resumenParadas(org);
-    const paradas = r.paradas ?? [];
+  if (paradasR) {
+    const paradas = paradasR.paradas ?? [];
     const total = paradas.reduce((s, p) => s + p.perdidaGs, 0);
     if (total > 0) lista.push({ clave: "paradas", titulo: "Cerdas paradas", gs: total, nivel: paradas.some(p => p.alerta) ? "alta" : "media",
       detalle: `${paradas.length} cerda(s) sin gestar ni lactar hoy; ${paradas.filter(p => p.alerta).length} pasaron el límite.`,
       como: "Días parada × costo diario de la cerda (lo que gasta + lo que deja de producir).", href: "/finanzas/cerdas-paradas", accion: "Ver cerdas" });
-  } catch { /* sin datos suficientes */ }
+  } // sin datos suficientes: no se muestra
 
   // 5) Mortalidad valorizada: lechones muertos × lo que ya costaron
-  const [muertesLact, muertesIni] = await Promise.all([
-    prisma.pigletDeath.aggregate({ where: { tenantId: org, deathDatetime: { gte: ini, lt: fin } }, _sum: { quantity: true } }),
-    prisma.animalEvent.findMany({ where: { tenantId: org, eventType: "DEATH", moduleSource: "RECRIA", eventDate: { gte: ini, lt: fin } }, select: { metadata: true } }),
-  ]);
-  const partos = await prisma.farrowingEvent.aggregate({ where: { tenantId: org, startDatetime: { gte: ini, lt: fin } }, _sum: { bornAlive: true } });
   const costoNacido = partos._sum.bornAlive ? costos.bases.gesMat / partos._sum.bornAlive : 0;
   const costoDestetado = costos.indicadores.costo_lechon_destetado ?? 0;
   const mLact = muertesLact._sum.quantity ?? 0;
@@ -111,10 +115,6 @@ export async function fugas(org: string, desde: number, hasta: number) {
 
   // 6) Peso de «Otros gastos» (OTR-01)
   const umbral = Number(params?.umbralOtrosGastos ?? 0.03);
-  const [otros, totalGasto] = await Promise.all([
-    prisma.movimiento.aggregate({ where: { organizacionId: org, mes: { gte: desde, lte: hasta }, estado: { not: "ANULADO" }, tipo: "GASTO", subcategoriaGasto: { codigo: "OTR-01" } }, _sum: { montoGs: true } }),
-    prisma.movimiento.aggregate({ where: { organizacionId: org, mes: { gte: desde, lte: hasta }, estado: { not: "ANULADO" }, tipo: "GASTO" }, _sum: { montoGs: true } }),
-  ]);
   const o = Number(otros._sum.montoGs ?? 0n), t = Number(totalGasto._sum.montoGs ?? 0n);
   if (t && o / t > umbral) lista.push({ clave: "otros", titulo: "Demasiado en «Otros gastos»", gs: o, nivel: "media",
     detalle: `${n((o / t) * 100, 1)} % del gasto está en Otros gastos (límite ${n(umbral * 100, 1)} %).`,

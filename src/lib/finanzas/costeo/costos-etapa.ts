@@ -8,7 +8,7 @@
 // etapas productivas por animales presentes a fin de mes (R9, R10: la estructura se muestra siempre aparte también).
 import "server-only";
 import prisma from "@/lib/db/prisma";
-import { censo, proponerReparto } from "./reparto";
+import { censoDesde, cargarBaseCenso, proponerReparto } from "./reparto";
 
 export const PRODUCTIVAS = ["GES", "MAT", "DES", "ENG"];
 const APOYO_Y_ESTRUCTURA = ["MAN", "VER", "BIO", "EST"];
@@ -52,10 +52,10 @@ export async function costosPorEtapa(org: string, desde: number, hasta: number) 
   // Meses todavía sin repartir: se usa el reparto propuesto (estimado) para que el costo no quede en «Compartido»
   const estimado = new Map<string, { etapa: string; montoGs: bigint }[]>();
   const mesesSinReparto = [...new Set(movs.filter(m => m.etapaCodigo === "CMP" && !repartoDe.has(m.id)).map(m => m.mes))];
-  for (const mes of mesesSinReparto) {
-    const p = await proponerReparto(org, mes);
-    for (const l of p.lineas) if (!l.error) estimado.set(l.movimientoId, l.partes);
-  }
+  // La base del censo se carga una sola vez (5 consultas) y sirve para todos los meses; los meses van en paralelo
+  const base = await cargarBaseCenso(org);
+  const propuestas = await Promise.all(mesesSinReparto.map(mes => proponerReparto(org, mes, base)));
+  for (const p of propuestas) for (const l of p.lineas) if (!l.error) estimado.set(l.movimientoId, l.partes);
 
   const partidas: Partida[] = [];
   for (const m of movs) {
@@ -92,7 +92,7 @@ export async function costosPorEtapa(org: string, desde: number, hasta: number) 
 
   // Apoyo y estructura → etapas productivas, mes a mes, por animales presentes
   const censos = new Map<number, Record<string, number>>();
-  for (const mes of meses) censos.set(mes, await censo(org, mes));
+  for (const mes of meses) censos.set(mes, censoDesde(base, mes));
   const repartidoApoyo: Partida[] = [];
   for (const mes of meses) {
     const c = censos.get(mes)!;

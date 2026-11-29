@@ -6,6 +6,7 @@
 //   PORCENTAJE → % fijo por etapa
 //   ETAPA      → todo a una etapa (combustible de maquinaria → Mantenimiento)
 import "server-only";
+import { cache } from "react";
 import prisma from "@/lib/db/prisma";
 import { repartirMonto } from "./sugerir";
 
@@ -31,7 +32,7 @@ const DEFECTO: Regla[] = [
   { subcategoriaCodigo: "*", criterio: "ANIMALES", valores: {}, etapaCodigo: null },
 ];
 
-export async function reglasDe(org: string): Promise<Regla[]> {
+async function reglasDeSin(org: string): Promise<Regla[]> {
   const guardadas = await prisma.reglaReparto.findMany({ where: { organizacionId: org } });
   const porCodigo = new Map(guardadas.map(g => [g.subcategoriaCodigo, { subcategoriaCodigo: g.subcategoriaCodigo, criterio: g.criterio as Criterio, valores: (g.valores ?? {}) as Record<string, number>, etapaCodigo: g.etapaCodigo }]));
   const todas = DEFECTO.map(d => porCodigo.get(d.subcategoriaCodigo) ?? d);
@@ -44,7 +45,7 @@ const finDeMes = (mes: number) => new Date(Date.UTC(Math.floor(mes / 100), mes %
 
 /** kW por etapa cargados en Configuración → módulo → Procesos → Potencia eléctrica. */
 const MODULO_ETAPA: Record<string, string> = { GESTACION: "GES", MATERNIDAD: "MAT", RECRIA: "DES", ENGORDE: "ENG" };
-export async function potencia(org: string): Promise<Record<string, number>> {
+async function potenciaSin(org: string): Promise<Record<string, number>> {
   const filas = await prisma.configProceso.findMany({ where: { tenantId: org, procesoKey: "potencia_electrica", modulo: { in: Object.keys(MODULO_ETAPA) } }, select: { modulo: true, valor: true } });
   const r: Record<string, number> = {};
   for (const f of filas) { const kw = Number((f.valor as { kw?: unknown } | null)?.kw ?? 0); if (kw > 0) r[MODULO_ETAPA[f.modulo]] = kw; }
@@ -52,24 +53,52 @@ export async function potencia(org: string): Promise<Record<string, number>> {
 }
 
 /** Animales presentes por etapa al último día del mes. */
-export async function censo(org: string, mes: number): Promise<Record<string, number>> {
-  const fin = finDeMes(mes);
+/** Todo lo que hace falta para el censo de cualquier mes, en 5 consultas (después se calcula cada mes en memoria). */
+export type BaseCenso = {
+  cerdas: { id: string; entrada: number; activa: boolean; bajas: number[] }[];
+  verracos: { entrada: number | null; activo: boolean }[];
+  partos: { sowId: string; inicio: number; destete: number | null; vivos: number }[];
+  recria: { entrada: number; activo: boolean; cantidad: number }[];
+  engorde: { entrada: number; activo: boolean; cierre: number | null; cantidad: number }[];
+};
+export async function cargarBaseCenso(org: string): Promise<BaseCenso> {
   const [cerdas, verracos, partos, recria, engorde] = await Promise.all([
-    prisma.sow.findMany({ where: { tenantId: org, entryDate: { lte: fin }, OR: [{ isActive: true }, { discards: { some: { discardDate: { gt: fin } } } }] }, select: { id: true } }),
-    prisma.boar.count({ where: { tenantId: org, isActive: true, OR: [{ entryDate: null }, { entryDate: { lte: fin } }] } }),
-    prisma.farrowingEvent.findMany({ where: { tenantId: org, startDatetime: { lte: fin }, OR: [{ weaning: null }, { weaning: { weaningDate: { gt: fin } } }] }, select: { sowId: true, bornAlive: true } }),
-    prisma.nurseryBatch.aggregate({ where: { tenantId: org, entryDate: { lte: fin }, isActive: true }, _sum: { currentCount: true } }),
-    prisma.growingBatch.aggregate({ where: { tenantId: org, entryDate: { lte: fin }, OR: [{ status: "ACTIVE" }, { closedAt: { gt: fin } }] }, _sum: { currentCount: true } }),
+    prisma.sow.findMany({ where: { tenantId: org }, select: { id: true, entryDate: true, isActive: true, discards: { select: { discardDate: true } } } }),
+    prisma.boar.findMany({ where: { tenantId: org, isActive: true }, select: { entryDate: true, isActive: true } }),
+    prisma.farrowingEvent.findMany({ where: { tenantId: org }, select: { sowId: true, startDatetime: true, bornAlive: true, weaning: { select: { weaningDate: true } } } }),
+    prisma.nurseryBatch.findMany({ where: { tenantId: org, isActive: true }, select: { entryDate: true, isActive: true, currentCount: true } }),
+    prisma.growingBatch.findMany({ where: { tenantId: org }, select: { entryDate: true, status: true, closedAt: true, currentCount: true } }),
   ]);
+  return {
+    cerdas: cerdas.map(c => ({ id: c.id, entrada: c.entryDate.getTime(), activa: c.isActive, bajas: c.discards.map(d => d.discardDate.getTime()) })),
+    verracos: verracos.map(v => ({ entrada: v.entryDate ? v.entryDate.getTime() : null, activo: v.isActive })),
+    partos: partos.map(p => ({ sowId: p.sowId, inicio: p.startDatetime.getTime(), destete: p.weaning ? p.weaning.weaningDate.getTime() : null, vivos: p.bornAlive })),
+    recria: recria.map(r => ({ entrada: r.entryDate.getTime(), activo: r.isActive, cantidad: r.currentCount })),
+    engorde: engorde.map(g => ({ entrada: g.entryDate.getTime(), activo: g.status === "ACTIVE", cierre: g.closedAt ? g.closedAt.getTime() : null, cantidad: g.currentCount })),
+  };
+}
+/** La base del censo una sola vez por pedido (pantalla), aunque se pidan muchos meses. */
+const baseCenso = cache(cargarBaseCenso);
+
+/** Censo a fin de mes desde la base ya cargada (mismas reglas que antes, sin consultas). */
+export function censoDesde(b: BaseCenso, mes: number): Record<string, number> {
+  const fin = finDeMes(mes).getTime();
+  const cerdas = b.cerdas.filter(c => c.entrada <= fin && (c.activa || c.bajas.some(d => d > fin)));
+  const verracos = b.verracos.filter(v => v.activo && (v.entrada === null || v.entrada <= fin)).length;
+  const partos = b.partos.filter(p => p.inicio <= fin && (p.destete === null || p.destete > fin));
   const enMat = new Set(partos.map(p => p.sowId));
   return {
     GES: cerdas.filter(c => !enMat.has(c.id)).length + verracos,
-    MAT: enMat.size + partos.reduce((s, p) => s + p.bornAlive, 0),
-    DES: recria._sum.currentCount ?? 0,
-    ENG: engorde._sum.currentCount ?? 0,
+    MAT: enMat.size + partos.reduce((s, p) => s + p.vivos, 0),
+    DES: b.recria.filter(r => r.entrada <= fin && r.activo).reduce((s, r) => s + r.cantidad, 0),
+    ENG: b.engorde.filter(g => g.entrada <= fin && (g.activo || (g.cierre !== null && g.cierre > fin))).reduce((s, g) => s + g.cantidad, 0),
     CERDAS: cerdas.length, // cerdas del plantel (no es una etapa: para el costo por cerda)
     CERDAS_MAT: enMat.size, // cerdas en maternidad (no es una etapa: para el consumo teórico de alimento)
   };
+}
+
+export async function censo(org: string, mes: number, base?: BaseCenso): Promise<Record<string, number>> {
+  return censoDesde(base ?? await baseCenso(org), mes);
 }
 
 const SECTOR_ETAPA: Record<string, string> = { gestacion: "GES", maternidad: "MAT", recria: "DES", iniciacion: "DES", engorde: "ENG" };
@@ -95,11 +124,11 @@ export async function personal(org: string, etapasConAnimales: string[]): Promis
 export type LineaReparto = { movimientoId: string; fecha: string; concepto: string; subcategoria: string; montoGs: bigint; criterio: Criterio; partes: { etapa: string; porcentaje: number; montoGs: bigint }[]; error: string | null };
 
 /** Propuesta de reparto de los gastos compartidos del mes (no escribe nada). */
-export async function proponerReparto(org: string, mes: number) {
+export async function proponerReparto(org: string, mes: number, base?: BaseCenso) {
   const [movs, reglas, animales, subs] = await Promise.all([
     prisma.movimiento.findMany({ where: { organizacionId: org, mes, etapaCodigo: "CMP", estado: { not: "ANULADO" } }, orderBy: { fecha: "asc" },
       select: { id: true, fecha: true, concepto: true, montoGs: true, subcategoriaGasto: { select: { codigo: true, nombre: true } } } }),
-    reglasDe(org), censo(org, mes).then(c => Object.fromEntries(PRODUCTIVAS.map(e => [e, c[e] ?? 0])) as Record<string, number>),
+    reglasDe(org), censo(org, mes, base).then(c => Object.fromEntries(PRODUCTIVAS.map(e => [e, c[e] ?? 0])) as Record<string, number>),
     prisma.subcategoriaGasto.findMany({ where: { organizacionId: org }, select: { codigo: true, nombre: true } }),
   ]);
   const etapasConAnimales = PRODUCTIVAS.filter(e => (animales[e] ?? 0) > 0);
@@ -158,3 +187,9 @@ export async function pendientesDeReparto(org: string, mes: number) {
   const hechos = new Set((await prisma.repartoMes.findMany({ where: { organizacionId: org, mes, movimientoId: { in: cmp.map(c => c.id) } }, select: { movimientoId: true } })).map(r => r.movimientoId));
   return cmp.filter(c => !hechos.has(c.id)).length;
 }
+
+/** reglasDe una sola vez por pantalla (varios indicadores lo piden en el mismo pedido). */
+export const reglasDe = cache(reglasDeSin);
+
+/** potencia una sola vez por pantalla (varios indicadores lo piden en el mismo pedido). */
+export const potencia = cache(potenciaSin);

@@ -31,7 +31,8 @@ export const controlesLibro = cache(async (org: string): Promise<Control[]> => {
     prisma.movimientoInventario.findFirst({ where: { tenantId: org }, orderBy: { fecha: "desc" }, select: { fecha: true } }),
     prisma.productoInventario.count({ where: { tenantId: org, categoria: { in: ["VACUNA", "MEDICAMENTO"] } } }),
     prisma.venta.aggregate({ where: { organizacionId: org, estado: "CONFIRMADA" }, _sum: { importeGs: true } }),
-    prisma.movimiento.aggregate({ where: { organizacionId: org, origen: "VENTA", estado: { not: "ANULADO" } }, _sum: { montoGs: true } }),
+    // Ingresos por ventas en el libro: los que generó la pantalla Ventas y los importados en categorías «Venta de …»
+    prisma.movimiento.aggregate({ where: { organizacionId: org, tipo: "INGRESO", estado: { not: "ANULADO" }, OR: [{ origen: "VENTA" }, { categoria: { nombre: { startsWith: "Venta de" } } }] }, _sum: { montoGs: true } }),
     cuentasConSaldo(org),
     prisma.$queryRaw<{ n: bigint }[]>`select count(*)::bigint n from movimiento p join movimiento q
       on q.organizacion_id = p.organizacion_id and q.contraparte_id = p.contraparte_id and q.monto_gs = p.monto_gs and q.id <> p.id
