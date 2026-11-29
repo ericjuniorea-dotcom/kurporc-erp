@@ -1,6 +1,7 @@
 "use client";
 // Libro de movimientos (8.3): el único lugar de carga manual de Finanzas.
 import { useMemo, useState, useTransition, useEffect } from "react";
+import { AVISO_MATERIA_PRIMA, esMateriaPrima } from "@/lib/finanzas/materia-prima";
 import { useRouter } from "next/navigation";
 import { IconLoader2, IconLock, IconPlus, IconX } from "@tabler/icons-react";
 import { Aviso } from "@/components/auth/marco-auth";
@@ -209,6 +210,8 @@ function FormularioMovimiento(p: Props & { onCerrar: () => void; onListo: (t: st
   const esCobro = (cat?.signo ?? (f.tipo === "INGRESO" ? 1 : -1)) > 0;
   const esSanidad = cat?.nombre === "Sanidad" && /vacuna|medicamento/i.test(f.subcategoria);
   const esCompra = f.tipo === "GASTO" || f.tipo === "INVERSION";
+  const esBalanceado = !!cat && /balanceado|pre-inicial|^inicial$|vilo/i.test(cat.nombre);
+  const materiaPrima = f.tipo === "GASTO" && esMateriaPrima(f.concepto);
   const esCompraAnimales = !!cat && ["Matrices y reproductores", "Reposición de reproductoras", "Compra de lechones para engorde"].includes(cat.nombre);
   const prodInv = p.productos.find(x => x.id === f.inventarioProductoId);
   const UNIDAD: Record<string, string> = { DOSIS: "dosis", ML: "ml", KG: "kg", UNIDAD: "unidades", SACO: "sacos" };
@@ -263,6 +266,11 @@ function FormularioMovimiento(p: Props & { onCerrar: () => void; onListo: (t: st
         </Campo>
         <Campo label="Concepto" ancho={240}><input className="kp-input" value={f.concepto} onChange={e => set("concepto", e.target.value)} maxLength={200} required placeholder="Ej: Balanceado de gestación semana 2" /></Campo>
       </div>
+      {(materiaPrima || esBalanceado) && (
+        <div className={materiaPrima ? "kp-alert kp-alert-danger" : undefined} style={{ fontSize: 12, color: materiaPrima ? undefined : "var(--text-muted)" }}>
+          {materiaPrima ? AVISO_MATERIA_PRIMA : "Cargá el balanceado ya fabricado, con su precio por kg. La materia prima (maíz, soja, núcleo…) no se carga en Finanzas."}
+        </div>
+      )}
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
         <Campo label="Categoría" ancho={220}>
           <select className="kp-input" value={f.categoriaId} onChange={e => elegirCategoria(e.target.value)} required>

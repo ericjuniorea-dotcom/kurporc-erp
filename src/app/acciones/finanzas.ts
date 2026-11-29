@@ -13,6 +13,7 @@ import { cifrar } from "@/lib/seguridad/cifrado";
 import { fechaISO, gs } from "@/lib/finanzas/calculos";
 import { resolverCosteo } from "@/lib/finanzas/costeo/al-guardar";
 import { aplicarFlete } from "@/lib/inventario/flete";
+import { AVISO_MATERIA_PRIMA, esMateriaPrima } from "@/lib/finanzas/materia-prima";
 
 type R<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -91,6 +92,7 @@ export async function crearMovimiento(datos: z.input<typeof movimientoSchema>): 
     if (CATEGORIAS_ANIMALES.includes(cat.nombre) && !d.desdeCompraAnimales) {
       throw new Error("•Las compras de animales se cargan en Finanzas → Compra de animales: así el gasto queda en el libro y los animales llegan al módulo que los recibe.");
     }
+    if (d.tipo === "GASTO" && esMateriaPrima(d.concepto)) throw new Error(`•${AVISO_MATERIA_PRIMA}`);
     const esCobro = cat.signo > 0;
     if (d.pagado && !puede(permisos, esCobro ? "finanzas.cobrar.registrar_cobro" : "finanzas.pagar.registrar_pago")) {
       throw new Error(`•No tenés permiso para registrar ${esCobro ? "cobros" : "pagos"}: cargalo como ${esCobro ? "por cobrar" : "pendiente"}.`);
