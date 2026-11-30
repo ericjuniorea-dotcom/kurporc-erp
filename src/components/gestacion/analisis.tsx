@@ -1,4 +1,5 @@
 "use client";
+import { MapaServicios } from "./mapa-servicios";
 import { useState, useEffect, useCallback } from "react";
 import { IconLoader2, IconAlertTriangle, IconChartBar } from "@tabler/icons-react";
 import {
@@ -701,6 +702,15 @@ function EmptyAnalisis({ msg = "Sin datos en el período" }: { msg?: string }) {
 // GALERÍA
 // ═══════════════════════════════════════════════════════════════════════════════
 const CARDS: GalleryCard[] = [
+  {
+    id:          "mapa",
+    titulo:      "Mapa de servicios",
+    descripcion: "Siga cada tanda de cerdas servidas semana a semana durante la gestación: cuántas se pierden, en qué semana y por qué (y qué hacer), cuántas van a parir y con qué tasa, la previsión de partos y lo que hay que hacer esta semana.",
+    tags:        ["Mapa", "Servicios", "Pérdidas", "Parición", "Previsión"],
+    categoria:   "desempeño",
+    color:       "var(--accent)",
+    component:   MapaServicios,
+  },
   {
     id:          "paricion",
     titulo:      "Tasa de parición",
