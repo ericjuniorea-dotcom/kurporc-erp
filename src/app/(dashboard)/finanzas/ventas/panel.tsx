@@ -1,6 +1,6 @@
 "use client";
 // Ventas (8.5): una venta genera su ingreso en el libro y da de baja los animales del lote.
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { IconLoader2, IconPlus, IconX } from "@tabler/icons-react";
 import { Aviso } from "@/components/auth/marco-auth";
@@ -109,6 +109,14 @@ function FormularioVenta(p: Parameters<typeof PanelVentas>[0] & { onCerrar: () =
   const rend = Number(f.rendimientoPct.replace(",", ".")) || 0;
   const importe = (f.modoPrecio === "POR_KG" ? Math.round(kg * precio) : f.modoPrecio === "POR_KG_CANAL" ? Math.round(kg * rend / 100 * precio) : cant * precio) - (Number(f.descuentosGs) || 0);
   const lotes = f.tipoVenta === "CERDO_TERMINADO" ? p.lotesEngorde : f.tipoVenta === "LECHONES" ? p.lotesDestete : [];
+  // Lo que ya costó cada lechón de cada lote (Costo de producción): para vender sabiendo el margen
+  const [costos, setCostos] = useState<{ lotes: Record<string, { costo: number | null; minimo: number | null }> } | null>(null);
+  useEffect(() => {
+    if (f.tipoVenta !== "LECHONES" || costos) return;
+    fetch("/api/finanzas/costo-produccion", { cache: "no-store" }).then(r => (r.ok ? r.json() : null)).then(j => j && setCostos(j)).catch(() => {});
+  }, [f.tipoVenta, costos]);
+  const costoVenta = costos && conLote.length ? conLote.reduce((s, x) => s + (costos.lotes[x.loteId]?.costo ?? 0) * (Number(x.cantidad) || 0), 0) : 0;
+  const minimoVenta = costos && conLote.length ? conLote.reduce((s, x) => s + (costos.lotes[x.loteId]?.minimo ?? 0) * (Number(x.cantidad) || 0), 0) : 0;
 
   function guardar(e: React.FormEvent) {
     e.preventDefault();
@@ -148,7 +156,7 @@ function FormularioVenta(p: Parameters<typeof PanelVentas>[0] & { onCerrar: () =
                 <select className="kp-input" style={{ flex: "1 1 190px", minWidth: 0 }} aria-label={`Lote ${i + 1}`} value={x.loteId}
                   onChange={e => setFilas(fs => fs.map((y, j) => j === i ? { loteId: e.target.value, cantidad: y.cantidad || (e.target.value ? String(lotes.find(z => z.id === e.target.value)?.currentCount ?? "") : "") } : y))}>
                   <option value="">{i === 0 ? "Sin lote" : "Elegí el lote…"}</option>
-                  {lotes.filter(y => !usados.has(y.id)).map(y => <option key={y.id} value={y.id}>{y.batchCode} · {y.currentCount} animales · {y.dias} {y.dias === 1 ? "día" : "días"} alojado</option>)}
+                  {lotes.filter(y => !usados.has(y.id)).map(y => <option key={y.id} value={y.id}>{y.batchCode} · {y.currentCount} animales · {y.dias} {y.dias === 1 ? "día" : "días"} alojado{costos?.lotes[y.id]?.costo ? ` · costo ${gs(Math.round(costos.lotes[y.id].costo!))} c/u` : ""}</option>)}
                 </select>
                 {x.loteId && <InputNumero className="kp-input" inputMode="numeric" aria-label={`Animales del lote ${i + 1}`} placeholder="Cantidad" style={{ width: 110 }} value={x.cantidad}
                   onChange={e => setFilas(fs => fs.map((y, j) => j === i ? { ...y, cantidad: e.target.value.replace(/\D/g, "") } : y))} />}
@@ -178,6 +186,17 @@ function FormularioVenta(p: Parameters<typeof PanelVentas>[0] & { onCerrar: () =
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <Campo label="Descuentos por tipificación (₲)" ancho={170}><InputNumero className="kp-input" inputMode="numeric" value={f.descuentosGs} onChange={e => set("descuentosGs", e.target.value.replace(/\D/g, ""))} /></Campo>
           <Campo label="Flete (₲, queda como gasto pendiente)" ancho={200}><InputNumero className="kp-input" inputMode="numeric" value={f.fleteGs} onChange={e => set("fleteGs", e.target.value.replace(/\D/g, ""))} /></Campo>
+        </div>
+      )}
+      {costoVenta > 0 && sumaLotes > 0 && (
+        <div style={{ fontSize: 12.5, padding: "8px 10px", borderRadius: "var(--radius-md)", background: "var(--bg-base)", color: "var(--text-secondary)", display: "flex", flexDirection: "column", gap: 2 }}>
+          <span>Estos {sumaLotes.toLocaleString("es-PY")} lechones te costaron <strong>{gs(Math.round(costoVenta))}</strong> ({gs(Math.round(costoVenta / sumaLotes))} c/u). Precio mínimo para cubrir también las cuotas: <strong>{gs(Math.round(minimoVenta / sumaLotes))}</strong> c/u.</span>
+          {importe > 0 && (
+            <span style={{ color: importe >= minimoVenta ? "var(--success-text)" : importe >= costoVenta ? "var(--warning-text)" : "var(--danger-text)", fontWeight: 500 }}>
+              {importe >= costoVenta ? "Ganás" : "Perdés"} {gs(Math.abs(Math.round(importe - costoVenta)))} en esta venta ({gs(Math.abs(Math.round((importe - costoVenta) / sumaLotes)))} por lechón)
+              {importe >= costoVenta && importe < minimoVenta ? " · cubre el costo pero no las cuotas" : importe >= minimoVenta ? " · cubre costo y cuotas" : ""}
+            </span>
+          )}
         </div>
       )}
       {cant > 0 && kg > 0 && precio > 0 && (

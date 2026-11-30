@@ -218,6 +218,31 @@ export const INDICADORES = {
     formula: "(Costo de Gestación + Maternidad del período) ÷ cerdas promedio del plantel, llevado a 12 meses.",
     paraQue: "Lo que cuesta mantener una madre un año. Junto con los destetados por cerda por año explica el costo del lechón.",
   },
+  costo_matriz_anio: {
+    nombre: "Costo de mantener una matriz por año", grupo: "Costos", unidad: "₲", decimales: 0, sentido: "menor",
+    formula: "(Costo de Gestación + Maternidad, con su parte de apoyo y estructura) ÷ cerdas promedio del plantel, llevado a 12 meses.",
+    paraQue: "Todo lo que cuesta una madre en un año (alimento, sanidad, mano de obra, luz, agua y su parte de la estructura), incluida su camada hasta el destete. Es la base del costo de cada lechón.",
+  },
+  costo_dia_iniciacion: {
+    nombre: "Costo por lechón por día en Iniciación", grupo: "Costos", unidad: "₲", decimales: 0, sentido: "menor",
+    formula: "Costo de Iniciación (con su parte de apoyo y estructura) ÷ lechones-día en Iniciación del período (cada lechón cuenta un día por cada día que estuvo en un lote).",
+    paraQue: "Lo que suma cada día que un lechón sigue en el galpón después del destete. Sirve para decidir cuándo conviene vender.",
+  },
+  costo_lechon_venta: {
+    nombre: "Costo de un lechón a la venta", grupo: "Costos", unidad: "₲", decimales: 0, sentido: "menor",
+    formula: "Costo por lechón destetado + días en Iniciación × costo por lechón por día en Iniciación. Se muestra a los días promedio con que vendiste y para cada lote que tenés hoy.",
+    paraQue: "Lo que te cuesta el lechón que estás por vender. Por debajo de este precio perdés plata en cada lechón.",
+  },
+  precio_minimo_cuotas: {
+    nombre: "Precio mínimo con cuotas", grupo: "Costos", unidad: "₲", decimales: 0, sentido: "menor",
+    formula: "Costo de un lechón a la venta + cuotas de préstamos del mes ÷ lechones destetados por mes.",
+    paraQue: "El precio que además paga la deuda. Vendiendo por encima de este número la granja cubre su costo y sus cuotas sin meter plata de afuera.",
+  },
+  margen_lechon: {
+    nombre: "Margen por lechón vendido", grupo: "Costos", unidad: "₲", decimales: 0, sentido: "mayor",
+    formula: "Precio promedio por lechón de las ventas del período − costo de un lechón a la venta.",
+    paraQue: "Lo que gana (o pierde) la granja en cada lechón. Si es negativo, cada venta pierde plata: hay que bajar costos o vender mejor.",
+  },
   peso_alimentacion: {
     nombre: "Peso de la alimentación", grupo: "Costos", unidad: "%", decimales: 0,
     formula: "Costo de alimentación ÷ costo total de las etapas productivas × 100.",

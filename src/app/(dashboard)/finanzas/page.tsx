@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import { ResumenCosto } from "./resumen-costo";
 import { redirect } from "next/navigation";
 import prisma from "@/lib/db/prisma";
 import { getSession } from "@/lib/auth/config";
@@ -94,6 +96,11 @@ export default async function TableroFinanzas() {
   return (
     <>
       <div style={{ fontSize: 12, color: "var(--text-muted)" }}>Datos al {corte.toISOString().slice(8, 10)}/{corte.toISOString().slice(5, 7)}/{anio} · en vivo</div>
+      {puede(permisos, "finanzas.costos.ver") && (
+        <Suspense fallback={<div style={{ fontSize: 12, color: "var(--text-muted)", padding: 8 }}>Calculando lo que te cuesta producir…</div>}>
+          <ResumenCosto org={org} />
+        </Suspense>
+      )}
       {sinMovimientos && (
         <div style={{ ...tarjeta, padding: 16, fontSize: 13, color: "var(--text-secondary)" }}>
           Todavía no hay movimientos de {anio}. Empezá por <Link href="/finanzas/caja-bancos" style={{ color: "var(--accent)" }}>cargar tus cuentas de caja y bancos</Link> con su saldo inicial
