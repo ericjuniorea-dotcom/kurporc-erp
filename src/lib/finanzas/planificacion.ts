@@ -46,19 +46,30 @@ export type CuotaEstado = { numero: number; vencimiento: Date; montoGs: bigint; 
  * Cuánto de cada cuota es interés y cuánto capital (sistema francés, como el banco): el interés de cada cuota es el saldo de
  * capital × tasa mensual implícita, y el resto baja el capital. Devuelve los totales pagados y pendientes de cada parte.
  */
-export function desglosePrestamo(recibido: bigint, cuotas: CuotaEstado[], tasaMensual: number | null) {
+/** Capital e interés de cada cuota (en guaraníes enteros; capital + interés = cuota, y el capital suma lo recibido). */
+export function desgloseCuotas(recibido: bigint, cuotas: { numero: number; montoGs: bigint }[], tasaMensual: number | null): Map<number, { capital: bigint; interes: bigint }> {
   const i = tasaMensual ?? 0;
-  let saldo = Number(recibido);
-  const r = { capitalPagado: 0, interesPagado: 0, capitalPendiente: 0, interesPendiente: 0 };
+  let saldo = recibido;
+  const r = new Map<number, { capital: bigint; interes: bigint }>();
   const ordenadas = [...cuotas].sort((a, b) => a.numero - b.numero);
   ordenadas.forEach((c, k) => {
-    const monto = Number(c.montoGs);
-    let interes = Math.min(monto, Math.max(0, saldo * i));
-    let capital = monto - interes;
-    if (k === ordenadas.length - 1) { capital = Math.max(0, saldo); interes = Math.max(0, monto - capital); } // la última cancela lo que queda
+    let interes = BigInt(Math.round(Math.max(0, Number(saldo) * i)));
+    if (interes > c.montoGs) interes = c.montoGs;
+    let capital = c.montoGs - interes;
+    if (k === ordenadas.length - 1) { capital = saldo > 0n ? (saldo < c.montoGs ? saldo : c.montoGs) : 0n; interes = c.montoGs - capital; } // la última cancela lo que queda
     saldo -= capital;
-    if (c.pagada) { r.capitalPagado += capital; r.interesPagado += interes; } else { r.capitalPendiente += capital; r.interesPendiente += interes; }
+    r.set(c.numero, { capital, interes });
   });
+  return r;
+}
+
+export function desglosePrestamo(recibido: bigint, cuotas: CuotaEstado[], tasaMensual: number | null) {
+  const d = desgloseCuotas(recibido, cuotas, tasaMensual);
+  const r = { capitalPagado: 0, interesPagado: 0, capitalPendiente: 0, interesPendiente: 0 };
+  for (const c of cuotas) {
+    const x = d.get(c.numero)!;
+    if (c.pagada) { r.capitalPagado += Number(x.capital); r.interesPagado += Number(x.interes); } else { r.capitalPendiente += Number(x.capital); r.interesPendiente += Number(x.interes); }
+  }
   return r;
 }
 export function resumenPrestamo(p: { montoRecibidoGs: bigint; cuotaMensualGs: bigint; numeroCuotas: number }, cuotas: CuotaEstado[], corte: Date) {

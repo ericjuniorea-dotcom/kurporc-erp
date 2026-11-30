@@ -5,7 +5,8 @@ import prisma from "@/lib/db/prisma";
 import { cuentasConSaldo, pendientes } from "./datos";
 import { hoyUTC, mesDe, mesDePago } from "./calculos";
 import { ventasPorBandas } from "./ventas-bandas";
-import { mesDeFecha, preguntasProyeccion, proyectar, sumarMeses } from "./planificacion";
+import { desgloseCuotas, mesDeFecha, preguntasProyeccion, proyectar, sumarMeses, tasaImplicita } from "./planificacion";
+import type { Prisma } from "@prisma/client";
 
 /** Unidad de negocio para una categoría (GRANJA → la primera granja; COMUN → la común). */
 export async function unidadParaCategoria(org: string, unidadDefault: string) {
@@ -158,3 +159,33 @@ export const prestamosDe = cache(prestamosDeSin);
 
 /** datosProyeccion una sola vez por pantalla (varios indicadores lo piden en el mismo pedido). */
 export const datosProyeccion = cache(datosProyeccionSin);
+
+/** Guarda en cada cuota cuánto es capital y cuánto interés (sistema francés con la tasa implícita del préstamo). */
+export async function guardarDesglose(tx: Prisma.TransactionClient, prestamoId: string) {
+  const p = await tx.prestamo.findUnique({ where: { id: prestamoId }, include: { cuotas: { select: { id: true, numero: true, montoGs: true } } } });
+  if (!p) return;
+  const d = desgloseCuotas(p.montoRecibidoGs, p.cuotas, tasaImplicita(Number(p.montoRecibidoGs), Number(p.cuotaMensualGs), p.numeroCuotas));
+  for (const c of p.cuotas) {
+    const x = d.get(c.numero)!;
+    await tx.cuotaPrestamo.update({ where: { id: c.id }, data: { capitalGs: x.capital, interesGs: x.interes } });
+  }
+}
+
+/**
+ * Intereses (gasto financiero) y capital devuelto por mes, por lo devengado: cada cuota en el mes en que vence.
+ * Solo cuotas que ya vencieron (hasta fin del mes actual).
+ */
+async function financierosPorMesSin(org: string) {
+  const hoy = hoyUTC();
+  const finMes = new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth() + 1, 0));
+  const cuotas = await prisma.cuotaPrestamo.findMany({ where: { prestamo: { organizacionId: org }, vencimiento: { lte: finMes } }, select: { vencimiento: true, montoGs: true, capitalGs: true, interesGs: true } });
+  const interes = new Map<number, bigint>(), capital = new Map<number, bigint>(), cuota = new Map<number, bigint>();
+  for (const c of cuotas) {
+    const m = mesDeFecha(c.vencimiento);
+    interes.set(m, (interes.get(m) ?? 0n) + (c.interesGs ?? 0n));
+    capital.set(m, (capital.get(m) ?? 0n) + (c.capitalGs ?? c.montoGs));
+    cuota.set(m, (cuota.get(m) ?? 0n) + c.montoGs);
+  }
+  return { interes, capital, cuota };
+}
+export const financierosPorMes = cache(financierosPorMesSin);

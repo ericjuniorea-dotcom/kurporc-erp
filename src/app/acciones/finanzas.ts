@@ -13,6 +13,7 @@ import { cifrar } from "@/lib/seguridad/cifrado";
 import { fechaISO, gs } from "@/lib/finanzas/calculos";
 import { resolverCosteo } from "@/lib/finanzas/costeo/al-guardar";
 import { aplicarFlete } from "@/lib/inventario/flete";
+import { guardarDesglose } from "@/lib/finanzas/plan-datos";
 import { AVISO_MATERIA_PRIMA, esMateriaPrima } from "@/lib/finanzas/materia-prima";
 
 type R<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -494,6 +495,8 @@ export async function crearPrestamo(datos: z.input<typeof prestamoSchema>): Prom
           await tx.cuotaPrestamo.update({ where: { id: c.id }, data: { movimientoId: m.id } });
         }
       }
+      // Capital e interés de cada cuota (el interés es gasto financiero; el capital devuelve deuda)
+      await guardarDesglose(tx, p.id);
       if (d.registrarIngreso) {
         const f = fechaISO(d.fechaRecibido || d.primerVencimiento);
         const m = await tx.movimiento.create({

@@ -233,10 +233,25 @@ export const INDICADORES = {
     formula: "Costo por lechón destetado + días en Iniciación × costo por lechón por día en Iniciación. Se muestra a los días promedio con que vendiste y para cada lote que tenés hoy.",
     paraQue: "Lo que te cuesta el lechón que estás por vender. Por debajo de este precio perdés plata en cada lechón.",
   },
+  costo_lechon_con_intereses: {
+    nombre: "Costo de un lechón con intereses", grupo: "Costos", unidad: "₲", decimales: 0, sentido: "menor",
+    formula: "Costo de un lechón a la venta + intereses de los préstamos del mes (solo la parte de interés de cada cuota) ÷ lechones destetados por mes.",
+    paraQue: "El costo completo antes de la depreciación: producir más lo que cuesta estar financiado. Es el costo contable del lechón (la depreciación la suma el contador).",
+  },
   precio_minimo_cuotas: {
-    nombre: "Precio mínimo con cuotas", grupo: "Costos", unidad: "₲", decimales: 0, sentido: "menor",
-    formula: "Costo de un lechón a la venta + cuotas de préstamos del mes ÷ lechones destetados por mes.",
-    paraQue: "El precio que además paga la deuda. Vendiendo por encima de este número la granja cubre su costo y sus cuotas sin meter plata de afuera.",
+    nombre: "Precio de caja (con cuotas completas)", grupo: "Costos", unidad: "₲", decimales: 0, sentido: "menor",
+    formula: "Costo de un lechón a la venta + cuotas de préstamos del mes completas (capital + interés) ÷ lechones destetados por mes.",
+    paraQue: "El precio que además paga la deuda. El capital no es costo, pero sale de la caja: vendiendo por encima de este número la granja cubre su costo y sus cuotas sin meter plata de afuera.",
+  },
+  cobertura_deuda: {
+    nombre: "Cobertura de la deuda", grupo: "Costos", unidad: "", decimales: 2, sentido: "mayor",
+    formula: "Resultado operativo del período (ingresos − costo operativo) ÷ cuotas de préstamos del mismo período (capital + interés).",
+    paraQue: "Cuántas veces la granja paga sus cuotas con lo que genera. Los bancos piden 1,2 o más; por debajo de 1 la granja no paga sola sus cuotas y hay que meter plata.",
+  },
+  destetados_cerda_plantel: {
+    nombre: "Destetados por cerda del plantel por año", grupo: "Costos", unidad: "lechones", decimales: 1, sentido: "mayor",
+    formula: "Lechones destetados en el período ÷ cerdas promedio del plantel (todas, también las vacías y las de reposición) × 12 ÷ meses del período.",
+    paraQue: "Entre cuántos lechones se reparte el costo de cada matriz. Es la palanca más grande del costo del lechón: más destetados por cerda, lechón más barato.",
   },
   margen_lechon: {
     nombre: "Margen por lechón vendido", grupo: "Costos", unidad: "₲", decimales: 0, sentido: "mayor",

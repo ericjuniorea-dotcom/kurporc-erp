@@ -9,6 +9,7 @@ import { cache } from "react";
 import prisma from "@/lib/db/prisma";
 import { hoyUTC, mesDe } from "../calculos";
 import { costosPorEtapa } from "./costos-etapa";
+import { financierosPorMes } from "../plan-datos";
 
 const DIA = 86_400_000;
 const restarMeses = (m: number, n: number) => { let a = Math.floor(m / 100), x = (m % 100) - n; while (x < 1) { x += 12; a--; } return a * 100 + x; };
@@ -24,7 +25,7 @@ export const costoProduccion = cache(async (org: string, mesesAtras = 6) => {
   const ini = inicioMes(desde);
   const finCalc = new Date(Date.UTC(Math.floor(hasta / 100), hasta % 100, 1)); // primer día del mes siguiente
 
-  const [costos, lotes, muertes, ventas, prestamos, partosPeriodo] = await Promise.all([
+  const [costos, lotes, muertes, ventas, prestamos, partosPeriodo, fin, resultado] = await Promise.all([
     costosPorEtapa(org, desde, hasta),
     prisma.nurseryBatch.findMany({ where: { tenantId: org }, select: { id: true, batchCode: true, entryDate: true, currentCount: true, isActive: true,
       weanings: { select: { weaningDate: true, pigletsWeaned: true, lactationDays: true } }, sales: { select: { saleDate: true, animalCount: true } } } }),
@@ -32,6 +33,8 @@ export const costoProduccion = cache(async (org: string, mesesAtras = 6) => {
     prisma.venta.findMany({ where: { organizacionId: org, estado: "CONFIRMADA", tipoVenta: "LECHONES", fechaSalida: { gte: ini } }, select: { cantidad: true, importeGs: true, fechaSalida: true } }),
     prisma.prestamo.findMany({ where: { organizacionId: org, estado: "VIGENTE" }, select: { cuotaMensualGs: true } }),
     prisma.weaningEvent.aggregate({ where: { tenantId: org, weaningDate: { gte: ini, lt: finCalc } }, _sum: { pigletsWeaned: true } }),
+    financierosPorMes(org),
+    prisma.movimiento.groupBy({ by: ["tipo"], where: { organizacionId: org, estado: { not: "ANULADO" }, esInterno: false, mes: { gte: desde, lte: hasta }, tipo: { in: ["INGRESO", "GASTO"] } }, _sum: { montoGs: true } }),
   ]);
 
   // Lechones-día en Iniciación dentro del período (cada lote, día por día: destetados − vendidos − muertos)
@@ -78,6 +81,15 @@ export const costoProduccion = cache(async (org: string, mesesAtras = 6) => {
   const destetadosMes = (partosPeriodo._sum.pigletsWeaned ?? 0) / mesesN;
   const cuotaPorLechon = destetadosMes ? cuotasMes / destetadosMes : null;
   const conCuotas = ventaPromedio !== null && cuotaPorLechon !== null ? ventaPromedio + cuotaPorLechon : null;
+  // Capa 2: intereses (solo la parte de interés de las cuotas del período) por lechón
+  const mesesP = costos.meses;
+  const interesesPeriodo = mesesP.reduce((s, m) => s + Number(fin.interes.get(m) ?? 0n), 0);
+  const cuotasPeriodo = mesesP.reduce((s, m) => s + Number(fin.cuota.get(m) ?? 0n), 0);
+  const interesPorLechon = destetadosMes ? interesesPeriodo / mesesN / destetadosMes : null;
+  const conIntereses = ventaPromedio !== null && interesPorLechon !== null ? ventaPromedio + interesPorLechon : null;
+  const ingresosP = Number(resultado.find(r => r.tipo === "INGRESO")?._sum.montoGs ?? 0n), gastosP = Number(resultado.find(r => r.tipo === "GASTO")?._sum.montoGs ?? 0n);
+  const cobertura = cuotasPeriodo ? (ingresosP - gastosP) / cuotasPeriodo : null;
+  const psyPlantel = costos.bases.cerdasProm ? (costos.bases.destetados / costos.bases.cerdasProm) * (12 / mesesN) : null;
 
   // Precio promedio de venta por lechón en el período
   const vendidos = ventas.reduce((s, v) => s + v.cantidad, 0);
@@ -103,11 +115,14 @@ export const costoProduccion = cache(async (org: string, mesesAtras = 6) => {
       costo_lechon_destetado: destetado,
       costo_dia_iniciacion: porDia,
       costo_lechon_venta: ventaPromedio,
+      costo_lechon_con_intereses: conIntereses,
       precio_minimo_cuotas: conCuotas,
+      cobertura_deuda: cobertura,
+      destetados_cerda_plantel: psyPlantel,
       margen_lechon: precioPromedio !== null && ventaPromedio !== null ? precioPromedio - ventaPromedio : null,
     },
-    bases: { destetados: costos.bases.destetados, cerdasProm: costos.bases.cerdasProm, gesMat: costos.bases.gesMat, costoDes, lechonesDia, diasVenta, cuotasMes, destetadosMes, cuotaPorLechon, vendidos, precioPromedio },
-    porDias: [0, 20, 30, 40, 50, 60].map(d => ({ dias: d, costo: aLaVenta(d), conCuotas: aLaVenta(d) !== null && cuotaPorLechon !== null ? aLaVenta(d)! + cuotaPorLechon : null })),
+    bases: { destetados: costos.bases.destetados, cerdasProm: costos.bases.cerdasProm, gesMat: costos.bases.gesMat, costoDes, lechonesDia, diasVenta, cuotasMes, destetadosMes, cuotaPorLechon, interesPorLechon, interesesPeriodo, cuotasPeriodo, vendidos, precioPromedio },
+    porDias: [0, 20, 30, 40, 50, 60].map(d => ({ dias: d, costo: aLaVenta(d), conIntereses: aLaVenta(d) !== null && interesPorLechon !== null ? aLaVenta(d)! + interesPorLechon : null, conCuotas: aLaVenta(d) !== null && cuotaPorLechon !== null ? aLaVenta(d)! + cuotaPorLechon : null })),
     lotesHoy,
   };
 });

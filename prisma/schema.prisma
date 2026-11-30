@@ -3042,6 +3042,8 @@ model CuotaPrestamo {
   numero       Int
   vencimiento  DateTime @db.Date
   montoGs      BigInt   @map("monto_gs")
+  capitalGs    BigInt?  @map("capital_gs") // parte que devuelve deuda (no es gasto)
+  interesGs    BigInt?  @map("interes_gs") // parte que es gasto financiero
   movimientoId String?  @map("movimiento_id") @db.Uuid
 
   prestamo Prestamo @relation(fields: [prestamoId], references: [id], onDelete: Cascade)
