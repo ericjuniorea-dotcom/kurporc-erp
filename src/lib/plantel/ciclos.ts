@@ -1,7 +1,7 @@
 // Línea de tiempo de los ciclos de una cerda (ficha → "Ciclos"). Cálculo puro.
 // Fila 0: desde la compra o el ingreso hasta el primer servicio. Cada parto abre un ciclo:
 // servicio → gestación → parto → lactancia → destete → días vacía hasta el próximo servicio.
-// Un servicio sin parto (repetición, vacía, aborto) es una fila propia que termina en rojo.
+// Un servicio sin parto (repetición, vacía, aborto) queda en la fila del ciclo en rojo, con los días no productivos (DNP).
 
 const DIA = 86_400_000;
 const dias = (a: Date, b: Date) => Math.max(0, Math.round((b.getTime() - a.getTime()) / DIA));
@@ -18,8 +18,8 @@ export type Entrada = {
   objetivo: { gestacion: number; lactancia: number; idsMax: number; edadPrimerServicio: number; adaptacion: number; tolerancia: number };
 };
 
-export type Nodo = { tipo: "COMPRA" | "INGRESO" | "SERVICIO" | "PARTO" | "DESTETE" | "FIN" | "HOY" | "REPETICION" | "ABORTO" | "VACIA" | "DESCARTE"; fecha: Date; arriba: string; centro: string; abajo: string[]; previsto?: boolean };
-export type Tramo = { dias: number; total?: number; etiqueta: string; abajo: string[]; perdida: boolean; previsto?: boolean };
+export type Nodo = { tipo: "COMPRA" | "INGRESO" | "SERVICIO" | "PARTO" | "DESTETE" | "FIN" | "HOY" | "REPETICION" | "ABORTO" | "VACIA" | "DESCARTE"; fecha: Date; arriba: string; centro: string; abajo: string[]; previsto?: boolean; perdida?: boolean };
+export type Tramo = { dias: number; total?: number; etiqueta: string; abajo: string[]; perdida: boolean; previsto?: boolean; marcas?: { posicion: number; texto: string; fecha: string; pasada: boolean }[] };
 export type Fila = { numero: number; nodos: Nodo[]; tramos: Tramo[] };
 
 const fmt = (d: Date) => `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${d.getUTCFullYear()}`;
@@ -57,8 +57,11 @@ export function ciclosCerda(e: Entrada): Fila[] {
     tramos: [{ dias: dias(e.ingreso, hasta0), etiqueta: primero ? "Hasta el primer servicio" : "Sin servicio", abajo: [], perdida: hasta0.getTime() > objetivo0.getTime() + e.objetivo.tolerancia * DIA }],
   });
 
-  // ── Un ciclo por celo con servicio ──
+  // ── Ciclos: cada parto cierra una fila. Un servicio que no terminó en parto (repitió, vacía, aborto) queda en la misma fila
+  //    del ciclo, en rojo, con los días no productivos (DNP) hasta el nuevo servicio ──
   let paridad = 0;
+  let nodos: Nodo[] = [], tramos: Tramo[] = [];
+  const cerrar = (numero: number) => { if (nodos.length) filas.push({ numero, nodos, tramos }); nodos = []; tramos = []; };
   grupos.forEach((g, i) => {
     const siguiente = grupos[i + 1]?.fecha ?? null;
     const parto = e.partos.find(p => p.servicioId && g.ids.includes(p.servicioId))
@@ -67,7 +70,7 @@ export function ciclosCerda(e: Entrada): Fila[] {
     const nServ: Nodo = { tipo: "SERVICIO", fecha: g.fecha, arriba: `Servicio${g.codigos.length ? ` ${g.codigos.join(" · ")}` : ""}\n${fmt(g.fecha)}`, centro: String(g.ids.length), abajo: [] };
     if (parto) {
       paridad++;
-      const nodos: Nodo[] = [nServ], tramos: Tramo[] = [];
+      nodos.push(nServ);
       tramos.push({ dias: dias(g.fecha, parto.inicio), etiqueta: "Gestación", abajo: [], perdida: false });
       nodos.push({ tipo: "PARTO", fecha: parto.inicio, arriba: `Parto${parto.codigo ? ` ${parto.codigo}` : ""}\n${fmt(parto.inicio)}`, centro: `${parto.vivos}/${parto.muertos + parto.momias}`, abajo: [kg(parto.pesoMedio), hm(parto.duracionMin)].filter((x): x is string => !!x) });
       const desde = parto.inicio, hastaLact = parto.destete?.fecha ?? null;
@@ -79,7 +82,7 @@ export function ciclosCerda(e: Entrada): Fila[] {
         nodos.push({ tipo: "DESTETE", fecha: parto.destete.fecha, arriba: `Destete\n${fmt(parto.destete.fecha)}`, centro: String(parto.destete.destetados), abajo: [kg(parto.destete.pesoMedio)].filter((x): x is string => !!x) });
         const hasta = siguiente ?? fin;
         const d = dias(parto.destete.fecha, hasta);
-        tramos.push({ dias: d, etiqueta: siguiente ? "Días vacía (IDS)" : e.descarte ? "Hasta el descarte" : "Vacía", abajo: [], perdida: d > e.objetivo.idsMax });
+        tramos.push({ dias: d, etiqueta: siguiente ? "IDS (días vacía)" : e.descarte ? "Hasta el descarte" : "Vacía", abajo: [], perdida: d > e.objetivo.idsMax });
         nodos.push(finNodo(hasta, !!siguiente));
       } else {
         // En lactancia: destete previsto (punteado)
@@ -87,35 +90,35 @@ export function ciclosCerda(e: Entrada): Fila[] {
         tramos.push({ dias: dias(parto.inicio, e.hoy), total: e.objetivo.lactancia, etiqueta: "Lactancia", abajo: [`Destete en ${dias(e.hoy, previsto)} días`, ...detalle], perdida: false, previsto: true });
         nodos.push({ tipo: "DESTETE", fecha: previsto, arriba: `Destete previsto\n${fmt(previsto)}`, centro: String(Math.max(0, parto.vivos + recibidos - donados - parto.muertesLechones)), abajo: [], previsto: true });
       }
-      filas.push({ numero: paridad, nodos, tramos });
+      cerrar(paridad);
       return;
     }
-    // Sin parto
-    const finFallo = fallo?.fecha ?? siguiente ?? null;
     if (fallo || siguiente) {
       const tipo: Nodo["tipo"] = fallo?.tipo === "ABORTO" ? "ABORTO" : fallo?.tipo === "VACIA" ? "VACIA" : "REPETICION";
-      const nombre = tipo === "ABORTO" ? "Aborto" : tipo === "VACIA" ? "Vacía (diagnóstico)" : "Repitió celo";
-      const fFin = finFallo!;
-      const nodos: Nodo[] = [nServ, { tipo, fecha: fFin, arriba: `${nombre}\n${fmt(fFin)}`, centro: "", abajo: [] }];
-      const tramos: Tramo[] = [{ dias: dias(g.fecha, fFin), etiqueta: "Servicio sin parto", abajo: [], perdida: true }];
-      if (siguiente && fFin.getTime() < siguiente.getTime()) {
-        const d = dias(fFin, siguiente);
-        tramos.push({ dias: d, etiqueta: "Hasta el nuevo servicio", abajo: [], perdida: true });
-        nodos.push(finNodo(siguiente, true));
-      } else if (!siguiente) {
+      const nombre = tipo === "ABORTO" ? "Abortó" : tipo === "VACIA" ? "Vacía (diagnóstico)" : "Repitió celo";
+      const fFin = fallo?.fecha ?? siguiente!;
+      nodos.push({ ...nServ, perdida: true });
+      if (siguiente) {
+        // Sigue en la misma fila: el nuevo servicio continúa el ciclo
+        tramos.push({ dias: dias(g.fecha, siguiente), etiqueta: "DNP (días no productivos)", abajo: [`${nombre} el ${fmt(fFin)}`, `a los ${dias(g.fecha, fFin)} días del servicio`], perdida: true });
+      } else {
+        tramos.push({ dias: dias(g.fecha, fFin), etiqueta: "Servicio sin parto", abajo: [], perdida: true });
+        nodos.push({ tipo, fecha: fFin, arriba: `${nombre}\n${fmt(fFin)}`, centro: "", abajo: [] });
         tramos.push({ dias: dias(fFin, fin), etiqueta: e.descarte ? "Hasta el descarte" : "Vacía", abajo: [], perdida: true });
         nodos.push(finNodo(fin, false));
+        cerrar(paridad + 1);
       }
-      filas.push({ numero: paridad, nodos, tramos });
       return;
     }
-    // Último servicio, todavía gestando: parto previsto (punteado)
+    // Último servicio, todavía gestando: parto previsto (punteado) y las revisiones de celo previstas (día 21 y 42)
     const previsto = new Date(g.fecha.getTime() + e.objetivo.gestacion * DIA);
-    filas.push({
-      numero: paridad + 1,
-      nodos: [nServ, { tipo: "PARTO", fecha: previsto, arriba: `Parto previsto\n${fmt(previsto)}`, centro: "", abajo: [`faltan ${dias(e.hoy, previsto)} días`], previsto: true }],
-      tramos: [{ dias: dias(g.fecha, e.hoy), total: e.objetivo.gestacion, etiqueta: "Gestación", abajo: [], perdida: false, previsto: true }],
+    nodos.push(nServ, { tipo: "PARTO", fecha: previsto, arriba: `Parto previsto\n${fmt(previsto)}`, centro: "", abajo: [`faltan ${dias(e.hoy, previsto)} días`], previsto: true });
+    tramos.push({
+      dias: dias(g.fecha, e.hoy), total: e.objetivo.gestacion, etiqueta: "Gestación", abajo: [], perdida: false, previsto: true,
+      marcas: [21, 42].map((d, k) => ({ posicion: d / e.objetivo.gestacion, texto: `${k + 1}ª revisión de celo`, fecha: fmt(new Date(g.fecha.getTime() + d * DIA)), pasada: dias(g.fecha, e.hoy) >= d })),
     });
+    cerrar(paridad + 1);
   });
+  cerrar(paridad + 1);
   return filas.reverse(); // el ciclo más nuevo arriba
 }

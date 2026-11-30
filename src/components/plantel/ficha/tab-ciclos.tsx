@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import { IconLoader2, IconPigMoney, IconBuildingWarehouse } from "@tabler/icons-react";
 
-type Nodo = { tipo: string; fecha: string; arriba: string; centro: string; abajo: string[]; previsto?: boolean };
-type Tramo = { dias: number; total?: number; etiqueta: string; abajo: string[]; perdida: boolean; previsto?: boolean };
+type Nodo = { tipo: string; fecha: string; arriba: string; centro: string; abajo: string[]; previsto?: boolean; perdida?: boolean };
+type Marca = { posicion: number; texto: string; fecha: string; pasada: boolean };
+type Tramo = { dias: number; total?: number; etiqueta: string; abajo: string[]; perdida: boolean; previsto?: boolean; marcas?: Marca[] };
 type Fila = { numero: number; nodos: Nodo[]; tramos: Tramo[] };
 
 const CIRCULO = 46;
@@ -19,7 +20,7 @@ function Circulo({ n }: { n: Nodo }) {
   const Icono = n.tipo === "COMPRA" ? IconPigMoney : n.tipo === "INGRESO" ? IconBuildingWarehouse : null;
   return (
     <span style={{ width: CIRCULO, height: CIRCULO, borderRadius: 999, flexShrink: 0, display: "inline-flex", alignItems: "center", justifyContent: "center",
-      border: `3px ${n.previsto ? "dashed" : "solid"} ${n.previsto ? "var(--border-strong, var(--border-default))" : "var(--text-muted)"}`,
+      border: `3px ${n.previsto ? "dashed" : "solid"} ${n.previsto ? "var(--border-strong, var(--border-default))" : n.perdida ? "var(--danger)" : "var(--text-muted)"}`,
       background: "var(--bg-surface)", fontSize: n.centro.length > 4 ? 12 : 14, fontWeight: 700, color: n.previsto ? "var(--text-muted)" : "var(--text-primary)", fontVariantNumeric: "tabular-nums" }}>
       {Icono ? <Icono size={20} aria-hidden /> : n.centro}
     </span>
@@ -48,9 +49,19 @@ function Segmento({ t }: { t: Tramo }) {
   return (
     <div style={{ flex: "1 1 120px", minWidth: 110, display: "flex", flexDirection: "column", alignItems: "center", paddingTop: 30 }}>
       <div style={{ fontSize: 12.5, fontWeight: 700, color: t.perdida ? "var(--danger-text)" : "var(--text-primary)", fontVariantNumeric: "tabular-nums" }}>{t.total ? <>{t.dias} <span style={{ fontWeight: 500, color: "var(--text-muted)" }}>de {t.total}</span> días</> : `${t.dias} días`}</div>
-      <div aria-hidden style={{ width: "100%", height: 0, borderTop: `3px ${t.previsto ? "dashed" : "solid"} ${t.previsto ? "var(--border-strong, var(--border-default))" : color(t.perdida)}`, margin: "5px 0" }} />
+      <div style={{ position: "relative", width: "100%" }}>
+        <div aria-hidden style={{ width: "100%", height: 0, borderTop: `3px ${t.previsto ? "dashed" : "solid"} ${t.previsto ? "var(--border-strong, var(--border-default))" : color(t.perdida)}`, margin: "5px 0" }} />
+        {t.marcas?.map(m => (
+          <span key={m.texto} title={`${m.texto} · ${m.fecha}`} style={{ position: "absolute", left: `${Math.min(96, m.posicion * 100)}%`, top: -2, width: 2, height: 14, background: m.pasada ? "var(--text-muted)" : "var(--border-strong, var(--text-muted))", transform: "translateX(-1px)" }} />
+        ))}
+      </div>
       <div style={{ fontSize: 11, color: t.perdida ? "var(--danger-text)" : "var(--text-secondary)" }}>{t.etiqueta}</div>
-      {t.abajo.length > 0 && <div style={{ fontSize: 10.5, color: "var(--text-muted)", lineHeight: 1.35, marginTop: 2, textAlign: "center" }}>{t.abajo.map(x => <div key={x}>{x}</div>)}</div>}
+      {t.abajo.length > 0 && <div style={{ fontSize: 10.5, color: t.perdida ? "var(--danger-text)" : "var(--text-muted)", lineHeight: 1.35, marginTop: 2, textAlign: "center" }}>{t.abajo.map(x => <div key={x}>{x}</div>)}</div>}
+      {t.marcas && t.marcas.length > 0 && (
+        <div style={{ fontSize: 10.5, color: "var(--text-muted)", lineHeight: 1.35, marginTop: 2, textAlign: "center" }}>
+          {t.marcas.map(m => <div key={m.texto}>{m.texto}: {m.fecha}{m.pasada ? " ✓" : ""}</div>)}
+        </div>
+      )}
     </div>
   );
 }
@@ -74,10 +85,10 @@ export function TabCiclos({ sowId }: { sowId: string }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 11.5, color: "var(--text-secondary)" }}>
         {leyenda("solid", "var(--text-muted)", "Evento normal")}
-        {leyenda("solid", "var(--danger)", `Pérdida productiva (más de ${datos.idsMax} días vacía)`)}
-        {leyenda("dashed", "var(--border-strong, var(--text-muted))", "Previsto")}
+        {leyenda("solid", "var(--danger)", `Pérdida productiva: servicio que no terminó en parto (DNP) o más de ${datos.idsMax} días vacía`)}
+        {leyenda("dashed", "var(--border-strong, var(--text-muted))", "Previsto o estimado (parto, destete, revisión de celo)")}
       </div>
-      <div style={{ fontSize: 11, color: "var(--text-muted)" }}>En el parto: nacidos vivos / muertos y momificados. En el servicio: cantidad de montas o inseminaciones del celo.</div>
+      <div style={{ fontSize: 11, color: "var(--text-muted)" }}>En el servicio: cantidad de montas o inseminaciones del celo (en rojo si no terminó en parto). En el parto: nacidos vivos / pérdidas (muertos y momificados), peso medio y duración. En el destete: destetados y peso medio. IDS: días del destete al nuevo servicio.</div>
       <div style={{ overflowX: "auto" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 640 }}>
           {datos.filas.map((f, i) => (
