@@ -1,5 +1,6 @@
 "use client";
 import { MapaServicios } from "./mapa-servicios";
+import { Proyecciones } from "./proyecciones";
 import { useState, useEffect, useCallback } from "react";
 import { IconLoader2, IconAlertTriangle, IconChartBar } from "@tabler/icons-react";
 import {
@@ -710,6 +711,15 @@ const CARDS: GalleryCard[] = [
     categoria:   "desempeño",
     color:       "var(--accent)",
     component:   MapaServicios,
+  },
+  {
+    id:          "proyecciones",
+    titulo:      "Proyecciones de producción",
+    descripcion: "Lo que viene en los próximos 6 meses con los números reales de la granja: partos, nacidos, destetes, lechones para vender, ingresos y margen por semana o por mes, jaulas de parto ocupadas y reposición del plantel.",
+    tags:        ["Proyección", "Partos", "Destetes", "Ventas", "Jaulas", "Reposición"],
+    categoria:   "desempeño",
+    color:       "var(--info)",
+    component:   Proyecciones,
   },
   {
     id:          "paricion",

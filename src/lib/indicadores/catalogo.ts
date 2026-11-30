@@ -281,6 +281,7 @@ export const METAS_CATALOGO: { modulo: string; kpiKey: string; label: string; de
   // Parámetros de trabajo (no son indicadores)
   { modulo: "MATERNIDAD", kpiKey: "dias_aviso_destete", label: "Días antes del destete para avisar (Acciones para hoy y campanita)", defecto: 2 },
   { modulo: "MATERNIDAD", kpiKey: "dias_aviso_parto", label: "Días antes del parto probable para avisar", defecto: 3 },
+  { modulo: "MATERNIDAD", kpiKey: "jaulas_maternidad", label: "Jaulas de parto que tiene la granja (para ver si alcanzan en las proyecciones)", defecto: 0 },
   { modulo: "GESTACION", kpiKey: "servicios_semana", label: "Meta de cerdas servidas por semana (0 = la calcula la app con el plantel y la meta de partos por cerda)", defecto: 0 },
   { modulo: "GESTACION", kpiKey: "dias_traslado_maternidad", label: "Días antes del parto para pasar la reproductora a Maternidad (orden de trabajo automática)", defecto: 5 },
 ];
