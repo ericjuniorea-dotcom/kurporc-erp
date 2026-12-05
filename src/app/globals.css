@@ -649,3 +649,7 @@
 .kp-desplegable[open] > summary .kp-flecha { transform: rotate(90deg); }
 .kp-desplegable > summary .kp-flecha { display: inline-block; transition: transform .15s; }
 .kp-desplegable > summary:hover { background: var(--bg-overlay); }
+
+/* Mapa de servicios: franja de 16 semanas (dos filas de 8 en el celular) */
+.kp-franja { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 3px; }
+@media (max-width: 640px) { .kp-franja { grid-template-columns: repeat(8, minmax(0, 1fr)); } }

@@ -34,18 +34,19 @@ const POR_PAGINA = 8;
 function Franja({ t, semanaHoy, elegida, onElegir }: { t: Tanda; semanaHoy: number; elegida: number | null; onElegir: (s: number | null) => void }) {
   const max = Math.max(1, ...t.perdidasPorSemana);
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(16, minmax(0, 1fr))", gap: 2 }} role="group" aria-label="Pérdidas por semana de gestación">
+    <div className="kp-franja" role="group" aria-label="Pérdidas por semana de gestación">
       {t.perdidasPorSemana.map((v, i) => {
         const futura = i + 1 > semanaHoy;
         const activa = elegida === i + 1;
         return (
           <button key={i} type="button" disabled={!v} onClick={() => onElegir(activa ? null : i + 1)}
             title={`Semana ${i + 1} (días ${i * 7 + 1}–${i === 15 ? "106+" : (i + 1) * 7}): ${v} pérdida(s)`}
-            style={{ height: 26, borderRadius: 4, padding: 0, fontSize: 11, fontWeight: 700, fontVariantNumeric: "tabular-nums", cursor: v ? "pointer" : "default",
+            style={{ height: 40, borderRadius: 5, padding: "2px 0", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "space-between", fontVariantNumeric: "tabular-nums", cursor: v ? "pointer" : "default",
               border: activa ? "2px solid var(--text-primary)" : futura ? "1px dashed var(--border-strong, var(--border-default))" : "0.5px solid var(--border-default)",
               background: v ? `color-mix(in srgb, var(--danger) ${30 + (v / max) * 60}%, var(--bg-surface))` : futura ? "transparent" : "var(--bg-base)",
               color: v ? "#fff" : "var(--text-muted)" }}>
-            {v || ""}
+            <span style={{ fontSize: 9.5, fontWeight: 600, opacity: v ? 0.95 : 0.8, lineHeight: 1 }}>S{i + 1}</span>
+            <span style={{ fontSize: 13, fontWeight: 700, lineHeight: 1 }}>{v || (futura ? "" : "0")}</span>
           </button>
         );
       })}
@@ -226,7 +227,7 @@ export function MapaServicios() {
                   </div>
                 </div>
                 <Franja t={t} semanaHoy={semanaHoy} elegida={abiertaEsta ? semana : null} onElegir={s => { setAbierta(t.clave); setSemana(s); }} />
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: "var(--text-muted)" }}><span>Semana 1</span><span>8</span><span>16 (día 106+)</span></div>
+                <div style={{ fontSize: 10.5, color: "var(--text-muted)" }}>S1 a S16 = semanas de gestación (S1 días 1–7 · S3 días 15–21 · S16 desde el día 106). En rojo, las cerdas perdidas esa semana; punteado, lo que todavía no pasó.</div>
                 <button type="button" onClick={() => { setAbierta(abiertaEsta ? null : t.clave); setSemana(null); setFiltro("todas"); }}
                   style={{ alignSelf: "flex-start", background: "none", border: "none", padding: 0, color: "var(--accent-text)", fontSize: 12.5, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3 }}>
                   {abiertaEsta ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />} {abiertaEsta ? "Ocultar las cerdas" : `Ver las ${t.servidas} cerdas`}
