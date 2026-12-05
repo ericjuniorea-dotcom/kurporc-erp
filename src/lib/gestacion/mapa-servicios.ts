@@ -11,9 +11,9 @@ const dias = (a: Date, b: Date) => Math.floor((b.getTime() - a.getTime()) / DIA)
 export const SEMANAS = 16; // la última junta todo lo que pasa desde el día 106
 const ISO = (d: Date) => d.toISOString().slice(0, 10);
 
-export type Causa = "REPETICION" | "VACIA" | "ABORTO" | "DESCARTE" | "SIN_REGISTRO";
+export type Causa = "REPETICION" | "VACIA" | "ABORTO" | "DESCARTE" | "MUERTE" | "SIN_REGISTRO";
 export const NOMBRE_CAUSA: Record<Causa, string> = {
-  REPETICION: "Repitió celo", VACIA: "Vacía (diagnóstico)", ABORTO: "Aborto", DESCARTE: "Descarte o muerte", SIN_REGISTRO: "Se volvió a servir sin registrar la pérdida",
+  REPETICION: "Repitió celo", VACIA: "Vacía (diagnóstico)", ABORTO: "Aborto", DESCARTE: "Descarte", MUERTE: "Muerte", SIN_REGISTRO: "Se volvió a servir sin registrar la pérdida",
 };
 const ESTADO: Record<string, string> = {
   QUARANTINE: "Cuarentena", REPLACEMENT_DEVELOPING: "Reposición", REPLACEMENT_READY: "Lista para servir", MATED: "Servida", PREGNANT: "Preñada",
@@ -26,6 +26,7 @@ export type Servida = {
   resultado: { tipo: "PARIO" | "PERDIDA" | "EN_CURSO" | "ATRASADA"; fecha: string | null; dia: number | null; causa: Causa | null; texto: string };
   parto: { fecha: string; diasGest: number; vivos: number; muertos: number; momias: number; pesoMedio: number | null } | null;
   tanda: string; semanaPerdida: number | null; nulipara: boolean; reproductorClave: string; empleadoClave: string;
+  tipo: "IA" | "MONTA" | "MIXTO"; montas: number; genetica: string; entrada: string; nacimiento: string | null;
 };
 export type Tanda = {
   clave: string; etiqueta: string; desde: string; hasta: string; servidas: number; perdidasPorSemana: number[]; perdidas: number; parieron: number;
@@ -41,7 +42,7 @@ const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "o
 export async function mapaServicios(org: string, opciones: { desde: Date; hasta: Date; agrupar: "semana" | "mes" }) {
   const hoy = new Date();
   const [sows, servicios, partos, repeticiones, vacias, abortos, descartes, metas, empleados] = await Promise.all([
-    prisma.sow.findMany({ where: { tenantId: org }, select: { id: true, identCode: true, caravanaCode: true, plantelState: true, isActive: true, entryDate: true, geneticLine: true } }),
+    prisma.sow.findMany({ where: { tenantId: org }, select: { id: true, identCode: true, caravanaCode: true, plantelState: true, isActive: true, entryDate: true, birthDate: true, geneticLine: true } }),
     prisma.serviceEvent.findMany({ where: { tenantId: org }, orderBy: { serviceDate: "asc" },
       select: { id: true, sowId: true, serviceDate: true, serviceType: true, employeeId: true, boar: { select: { caravanaCode: true, identCode: true } }, semenDose: { select: { doseCode: true, boar: { select: { caravanaCode: true, identCode: true } } } } } }),
     prisma.farrowingEvent.findMany({ where: { tenantId: org }, select: { sowId: true, serviceEventId: true, startDatetime: true, bornAlive: true, bornDead: true, mummified: true, avgPigletWeightKg: true, gestationDays: true, weaning: { select: { weaningDate: true } } } }),
@@ -92,7 +93,7 @@ export async function mapaServicios(org: string, opciones: { desde: Date; hasta:
         ...repeticiones.filter(r => r.sowId === sowId && enRango(r.repeatDate, r.serviceEventId)).map(r => ({ fecha: r.repeatDate, causa: "REPETICION" as const })),
         ...vacias.filter(r => r.sowId === sowId && enRango(r.checkDate, r.serviceEventId)).map(r => ({ fecha: r.checkDate, causa: "VACIA" as const })),
         ...abortos.filter(r => r.sowId === sowId && enRango(r.abortionDate, r.serviceEventId)).map(r => ({ fecha: r.abortionDate, causa: "ABORTO" as const })),
-        ...descartes.filter(r => r.sowId === sowId && r.discardDate > c.fecha && (!parto || r.discardDate < parto.startDatetime) && dias(c.fecha, r.discardDate) <= 130).map(r => ({ fecha: r.discardDate, causa: "DESCARTE" as const })),
+        ...descartes.filter(r => r.sowId === sowId && r.discardDate > c.fecha && (!parto || r.discardDate < parto.startDatetime) && dias(c.fecha, r.discardDate) <= 130).map(r => ({ fecha: r.discardDate, causa: (/muert|muri|falleci/i.test(r.reason) ? "MUERTE" : "DESCARTE") as Causa })),
       ].sort((a, b) => a.fecha.getTime() - b.fecha.getTime());
       let resultado: Servida["resultado"];
       if (parto) resultado = { tipo: "PARIO", fecha: ISO(parto.startDatetime), dia: dias(c.fecha, parto.startDatetime), causa: null, texto: `Parió a los ${dias(c.fecha, parto.startDatetime)} días` };
@@ -115,6 +116,8 @@ export async function mapaServicios(org: string, opciones: { desde: Date; hasta:
         parto: parto ? { fecha: ISO(parto.startDatetime), diasGest: parto.gestationDays ?? dias(c.fecha, parto.startDatetime), vivos: parto.bornAlive, muertos: parto.bornDead, momias: parto.mummified, pesoMedio: parto.avgPigletWeightKg ? Number(parto.avgPigletWeightKg) || null : null } : null,
         tanda: "", semanaPerdida: resultado.tipo === "PERDIDA" && resultado.dia !== null ? Math.min(SEMANAS, Math.floor(Math.max(0, resultado.dia - 1) / 7) + 1) : null,
         nulipara: ciclo === 1, reproductorClave: Array.from(machos.keys())[0] ?? "sin dato", empleadoClave: emps[0] ?? "sin dato",
+        tipo: c.servicios.every(x => x.serviceType === "AI") ? "IA" : c.servicios.every(x => x.serviceType !== "AI") ? "MONTA" : "MIXTO", montas: c.servicios.length,
+        genetica: sow?.geneticLine || "Sin línea cargada", entrada: ISO(sow?.entryDate ?? c.fecha), nacimiento: sow?.birthDate ? ISO(sow.birthDate) : null,
       });
     });
   }

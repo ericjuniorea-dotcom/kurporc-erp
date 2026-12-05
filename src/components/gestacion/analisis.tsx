@@ -1,6 +1,7 @@
 "use client";
 import { MapaServicios } from "./mapa-servicios";
 import { Proyecciones } from "./proyecciones";
+import { DesempenoGestacionKurporc } from "./desempeno";
 import { useState, useEffect, useCallback } from "react";
 import { IconLoader2, IconAlertTriangle, IconChartBar } from "@tabler/icons-react";
 import {
@@ -750,12 +751,12 @@ const CARDS: GalleryCard[] = [
   },
   {
     id:          "gestacion",
-    titulo:      "Desempeño de gestación",
-    descripcion: "Analice la duración de la gestación y la distribución del plantel por ciclos productivos. Detecte gestaciones anormalmente cortas o largas y evalúe la renovación del plantel.",
+    titulo:      "Desempeño de la gestación",
+    descripcion: "Entre dos fechas: servicios (IA, monta, después del destete, reservicios, primerizas, dosis por servicio), pérdidas reproductivas (repeticiones, abortos, vacías, descartes y muertes), intervalos (destete-servicio, destete-preñez, edad y entrada al primer servicio) e índices complementarios, con filtro por línea genética y agrupado por parto, línea o reproductor.",
     tags:        ["Gestación", "Ciclos", "Duración", "Plantel"],
     categoria:   "desempeño",
     color:       "var(--info)",
-    component:   DesempenoGestacion,
+    component:   DesempenoGestacionKurporc,
   },
   {
     id:          "reproductores",
