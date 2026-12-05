@@ -2,6 +2,7 @@
 import { MapaServicios } from "./mapa-servicios";
 import { Proyecciones } from "./proyecciones";
 import { DesempenoGestacionKurporc } from "./desempeno";
+import { AnalisisServiciosKurporc } from "./analisis-servicios";
 import { useState, useEffect, useCallback } from "react";
 import { IconLoader2, IconAlertTriangle, IconChartBar } from "@tabler/icons-react";
 import {
@@ -734,11 +735,11 @@ const CARDS: GalleryCard[] = [
   {
     id:          "servicios",
     titulo:      "Análisis de servicios",
-    descripcion: "Evalúe el ritmo semanal de servicios y la tasa de confirmación de preñez mediante diagnóstico ecográfico. Identifique semanas con bajo volumen y optimice el protocolo de inseminación y detección de celo.",
+    descripcion: "Todos los servicios desde que arrancó la granja (o entre dos fechas): evolución por semana, mes, trimestre o año; tasa de parición por quién sirvió, reproductor, montas, número de parto, raza y día; primerizas por edad, reservicios por causa e intervalo, destetadas por IDS y el listado completo.",
     tags:        ["Servicios", "IA", "Diagnóstico", "Preñez"],
     categoria:   "analisis",
     color:       "var(--accent)",
-    component:   AnalisisServicios,
+    component:   AnalisisServiciosKurporc,
   },
   {
     id:          "perdida",

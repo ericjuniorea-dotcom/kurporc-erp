@@ -8,7 +8,10 @@ import prisma from "@/lib/db/prisma";
 
 const DIA = 86_400_000;
 const dias = (a: Date, b: Date) => Math.floor((b.getTime() - a.getTime()) / DIA);
-export const SEMANAS = 16; // la última junta todo lo que pasa desde el día 106
+export const SEMANAS = 16;
+/** Servicio con resultado completo: ya pasó el tiempo de parir (más de 120 días), así la tasa no queda sesgada por los
+ *  servicios recientes, que solo pueden sumar pérdidas todavía. */
+export const madura = (s: { resultado: { tipo: string }; diasGestacion: number }) => s.diasGestacion > 120 && (s.resultado.tipo === "PARIO" || s.resultado.tipo === "PERDIDA"); // la última junta todo lo que pasa desde el día 106
 const ISO = (d: Date) => d.toISOString().slice(0, 10);
 
 export type Causa = "REPETICION" | "VACIA" | "ABORTO" | "DESCARTE" | "MUERTE" | "SIN_REGISTRO";
@@ -27,6 +30,7 @@ export type Servida = {
   parto: { fecha: string; diasGest: number; vivos: number; muertos: number; momias: number; pesoMedio: number | null } | null;
   tanda: string; semanaPerdida: number | null; nulipara: boolean; reproductorClave: string; empleadoClave: string;
   tipo: "IA" | "MONTA" | "MIXTO"; montas: number; genetica: string; entrada: string; nacimiento: string | null;
+  diasDesdeAnterior: number | null; causaAnterior: Causa | null; empleadoId: string | null;
 };
 export type Tanda = {
   clave: string; etiqueta: string; desde: string; hasta: string; servidas: number; perdidasPorSemana: number[]; perdidas: number; parieron: number;
@@ -118,9 +122,15 @@ export async function mapaServicios(org: string, opciones: { desde: Date; hasta:
         nulipara: ciclo === 1, reproductorClave: Array.from(machos.keys())[0] ?? "sin dato", empleadoClave: emps[0] ?? "sin dato",
         tipo: c.servicios.every(x => x.serviceType === "AI") ? "IA" : c.servicios.every(x => x.serviceType !== "AI") ? "MONTA" : "MIXTO", montas: c.servicios.length,
         genetica: sow?.geneticLine || "Sin línea cargada", entrada: ISO(sow?.entryDate ?? c.fecha), nacimiento: sow?.birthDate ? ISO(sow.birthDate) : null,
+        diasDesdeAnterior: i > 0 && servicioN > 1 ? dias(celos[i - 1].fecha, c.fecha) : null, causaAnterior: null, empleadoId: c.servicios.find(x => x.employeeId)?.employeeId ?? null,
       });
     });
   }
+
+  // Reservicios: con qué causa se perdió el servicio anterior de la misma cerda
+  const porSow = new Map<string, Servida[]>();
+  for (const x of [...servidas].sort((a, b) => a.fecha.localeCompare(b.fecha))) porSow.set(x.sowId, [...(porSow.get(x.sowId) ?? []), x]);
+  for (const lista of porSow.values()) lista.forEach((x, k) => { if (k > 0 && x.servicioN > 1) x.causaAnterior = lista[k - 1].resultado.causa; });
 
   // Tandas (semana o mes del servicio)
   const claveDe = (iso: string) => {
@@ -151,7 +161,7 @@ export async function mapaServicios(org: string, opciones: { desde: Date; hasta:
 /** Lectura automática del mapa: dónde y por qué se pierden las cerdas, y quién o qué se aparta del promedio. */
 function diagnosticar(servidas: Servida[], tandas: Tanda[], metaSemana: number, metaTasa: number, agrupar: "semana" | "mes") {
   const out: { nivel: "alta" | "media" | "ok" | "info"; titulo: string; detalle: string }[] = [];
-  const resueltas = servidas.filter(s => s.resultado.tipo === "PARIO" || s.resultado.tipo === "PERDIDA");
+  const resueltas = servidas.filter(madura);
   const perdidas = servidas.filter(s => s.resultado.tipo === "PERDIDA");
   const pct = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 : 0);
   if (resueltas.length >= 5) {

@@ -9,7 +9,7 @@
 import "server-only";
 import { cache } from "react";
 import prisma from "@/lib/db/prisma";
-import { mapaServicios } from "./mapa-servicios";
+import { madura, mapaServicios } from "./mapa-servicios";
 import { costoProduccion } from "@/lib/finanzas/costeo/costo-lechon";
 
 const DIA = 86_400_000;
@@ -55,7 +55,7 @@ async function proyeccionSin(org: string, semanas = 26) {
   const costoVenta = costo.indicadores.costo_lechon_venta;
 
   // Curva real de pérdidas: probabilidad de parir si la cerda ya llegó al día d sin perderse
-  const resueltas = mapa.servidas.filter(s => s.resultado.tipo === "PARIO" || s.resultado.tipo === "PERDIDA");
+  const resueltas = mapa.servidas.filter(madura);
   const parieron = resueltas.filter(s => s.resultado.tipo === "PARIO").length;
   const pParir = (d: number) => {
     const perdidasDespues = resueltas.filter(s => s.resultado.tipo === "PERDIDA" && (s.resultado.dia ?? 0) > d).length;
