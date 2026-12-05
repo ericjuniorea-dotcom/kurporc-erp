@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { IconHistory, IconLoader2 } from "@tabler/icons-react";
 
-type Fila = { ciclo: number; servicio: number; fecha: string; evento: string; cantidad: number | null; complemento: string; tipo: string };
+type Fila = { ciclo: number; servicio: number; fecha: string; evento: string; cantidad: number | null; complemento: string; tipo: string; operacion?: number | null };
 
 const POR_PAGINA = 20;
 const fecha = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
@@ -38,8 +38,8 @@ export function TabHistorial({ sowId }: { sowId: string }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div style={{ fontSize: 11, color: "var(--text-muted)" }}>Ciclo: número de parto | número de servicio dentro del ciclo (un servicio que repitió cuenta en el ciclo del parto siguiente).</div>
       <div style={{ overflowX: "auto", background: "var(--bg-surface)", border: "0.5px solid var(--border-default)", borderRadius: "var(--radius-md)" }}>
-        <table className="kp-table" style={{ minWidth: 600 }}>
-          <thead><tr><th>Ciclo</th><th>Fecha</th><th>Evento</th><th style={{ textAlign: "right" }}>Cantidad</th><th>Complemento</th></tr></thead>
+        <table className="kp-table" style={{ minWidth: 700 }}>
+          <thead><tr><th>Ciclo</th><th>Fecha</th><th>Evento</th><th style={{ textAlign: "right" }}>Cantidad</th><th>Complemento</th><th>Operación</th></tr></thead>
           <tbody>
             {visibles.map((f, i) => (
               <tr key={`${f.fecha}-${f.tipo}-${i}`}>
@@ -53,6 +53,7 @@ export function TabHistorial({ sowId }: { sowId: string }) {
                 <td style={{ color: COLOR[f.tipo] ?? "var(--text-primary)", whiteSpace: "nowrap" }}>{f.evento}</td>
                 <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{f.cantidad ?? "–"}</td>
                 <td style={{ color: "var(--text-secondary)", minWidth: 220 }}>{f.complemento}</td>
+                <td style={{ whiteSpace: "nowrap", fontSize: 11.5 }}>{f.operacion ? <a href={`/operaciones/${f.operacion}`} style={{ color: "var(--accent-text)" }} title="Ver o corregir esta operación">OP-{String(f.operacion).padStart(6, "0")}</a> : "—"}</td>
               </tr>
             ))}
           </tbody>

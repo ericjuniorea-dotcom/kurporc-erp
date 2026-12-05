@@ -13,7 +13,7 @@ import {
   IconTruck, IconUsers, IconCalculator,
   IconLayoutDashboard, IconBrandWhatsapp, IconShield,
   IconChartLine, IconLogout, IconDna, IconSettings, IconBuildingStore, IconShoppingCart,
-  IconClipboardCheck, IconMenu2, IconX, IconShieldLock, IconUsersGroup,
+  IconClipboardCheck, IconMenu2, IconX, IconShieldLock, IconUsersGroup, IconListNumbers,
 } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
 
@@ -43,6 +43,7 @@ const NAV_GROUPS = [
     label: "Operaciones",
     items: [
       { label: "Inventario",   href: "/inventario",   icon: IconTruck,      permiso: "stock.items.ver" },
+      { label: "Operaciones",  href: "/operaciones",  icon: IconListNumbers, permiso: "plantel.animales.ver|finanzas.movimientos.ver" },
     ],
   },
   {

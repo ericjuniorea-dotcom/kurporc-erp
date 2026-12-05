@@ -3984,3 +3984,46 @@ model GastoFijoMes {
   @@id([gastoFijoId, mes])
   @@map("gasto_fijo_mes")
 }
+
+/// Número de operación: cada carga de cualquier módulo (lo registra un trigger de la base al insertar).
+model Operacion {
+  id             String            @id @default(uuid()) @db.Uuid
+  organizacionId String            @map("organizacion_id")
+  numero         Int
+  modulo         String
+  tipo           String
+  tabla          String
+  registroId     String            @map("registro_id")
+  fecha          DateTime?
+  creadoPor      String?           @map("creado_por")
+  createdAt      DateTime          @default(now()) @map("created_at")
+  cambios        OperacionCambio[]
+
+  @@unique([organizacionId, numero])
+  @@unique([tabla, registroId])
+  @@index([organizacionId, fecha(sort: Desc)])
+  @@map("operacion")
+}
+
+model OperacionContador {
+  organizacionId String @id @map("organizacion_id")
+  ultimo         Int    @default(0)
+
+  @@map("operacion_contador")
+}
+
+/// Corrección de una operación: qué campo, antes, después, por qué y quién.
+model OperacionCambio {
+  id          String    @id @default(uuid()) @db.Uuid
+  operacionId String    @map("operacion_id") @db.Uuid
+  campo       String
+  antes       String?
+  despues     String?
+  motivo      String
+  usuarioId   String    @map("usuario_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  operacion   Operacion @relation(fields: [operacionId], references: [id], onDelete: Cascade)
+
+  @@index([operacionId])
+  @@map("operacion_cambio")
+}
