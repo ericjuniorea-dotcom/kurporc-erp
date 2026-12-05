@@ -41,11 +41,14 @@ function Franja({ t, semanaHoy, elegida, onElegir }: { t: Tanda; semanaHoy: numb
         return (
           <button key={i} type="button" disabled={!v} onClick={() => onElegir(activa ? null : i + 1)}
             title={`Semana ${i + 1} (días ${i * 7 + 1}–${i === 15 ? "106+" : (i + 1) * 7}): ${v} pérdida(s)`}
-            style={{ height: 40, borderRadius: 5, padding: "2px 0", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "space-between", fontVariantNumeric: "tabular-nums", cursor: v ? "pointer" : "default",
+            style={{ height: 54, borderRadius: 5, padding: "3px 0", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "space-between", fontVariantNumeric: "tabular-nums", cursor: v ? "pointer" : "default",
               border: activa ? "2px solid var(--text-primary)" : futura ? "1px dashed var(--border-strong, var(--border-default))" : "0.5px solid var(--border-default)",
               background: v ? `color-mix(in srgb, var(--danger) ${30 + (v / max) * 60}%, var(--bg-surface))` : futura ? "transparent" : "var(--bg-base)",
               color: v ? "#fff" : "var(--text-muted)" }}>
-            <span style={{ fontSize: 9.5, fontWeight: 600, opacity: v ? 0.95 : 0.8, lineHeight: 1 }}>S{i + 1}</span>
+            <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1, lineHeight: 1 }}>
+              <span style={{ fontSize: 9.5, fontWeight: 700, opacity: v ? 1 : 0.85 }}>S{i + 1}</span>
+              <span style={{ fontSize: 8.5, fontStyle: "italic", opacity: v ? 0.9 : 0.75 }}>{i === 15 ? "106+" : `${i * 7 + 1}-${(i + 1) * 7}`}</span>
+            </span>
             <span style={{ fontSize: 13, fontWeight: 700, lineHeight: 1 }}>{v || (futura ? "" : "0")}</span>
           </button>
         );
