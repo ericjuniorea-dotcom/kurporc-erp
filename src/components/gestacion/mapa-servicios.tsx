@@ -177,18 +177,6 @@ export function MapaServicios() {
 
       {vista === "mapa" && (
         <>
-          {datos.diagnostico.length > 0 && (
-            <section style={{ ...tarjeta, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
-              <h3 style={{ margin: 0, fontSize: 13.5, fontWeight: 500, color: "var(--text-primary)" }}>Lo que dice el mapa</h3>
-              {datos.diagnostico.map(d => { const nv = NIVEL[d.nivel]; return (
-                <div key={d.titulo} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: "8px 10px", borderRadius: "var(--radius-md)", background: nv.fondo }}>
-                  <nv.Icono size={16} style={{ color: nv.color, flexShrink: 0, marginTop: 1 }} aria-hidden />
-                  <div><div style={{ fontSize: 13, fontWeight: 500, color: nv.color }}>{d.titulo}</div><div style={{ fontSize: 12, color: "var(--text-secondary)" }}>{d.detalle}</div></div>
-                </div>
-              ); })}
-            </section>
-          )}
-
           <section style={{ ...tarjeta, padding: 12, display: "flex", flexDirection: "column", gap: 6 }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
               <h3 style={{ margin: 0, fontSize: 13.5, fontWeight: 500, color: "var(--text-primary)" }}>Para hacer esta semana</h3>
@@ -259,6 +247,18 @@ export function MapaServicios() {
               <button type="button" className="btn" style={{ height: 28, fontSize: 12 }} disabled={!pagina} onClick={() => setPagina(p => p - 1)}>Más nuevas</button>
               <button type="button" className="btn" style={{ height: 28, fontSize: 12 }} disabled={pagina >= paginas - 1} onClick={() => setPagina(p => p + 1)}>Más viejas</button>
             </div>
+          )}
+
+          {datos.diagnostico.length > 0 && (
+            <section style={{ ...tarjeta, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+              <h3 style={{ margin: 0, fontSize: 13.5, fontWeight: 500, color: "var(--text-primary)" }}>Lo que dice el mapa</h3>
+              {datos.diagnostico.map(d => { const nv = NIVEL[d.nivel]; return (
+                <div key={d.titulo} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: "8px 10px", borderRadius: "var(--radius-md)", background: nv.fondo }}>
+                  <nv.Icono size={16} style={{ color: nv.color, flexShrink: 0, marginTop: 1 }} aria-hidden />
+                  <div><div style={{ fontSize: 13, fontWeight: 500, color: nv.color }}>{d.titulo}</div><div style={{ fontSize: 12, color: "var(--text-secondary)" }}>{d.detalle}</div></div>
+                </div>
+              ); })}
+            </section>
           )}
         </>
       )}

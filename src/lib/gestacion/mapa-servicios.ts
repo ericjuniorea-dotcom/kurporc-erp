@@ -163,12 +163,14 @@ function diagnosticar(servidas: Servida[], tandas: Tanda[], metaSemana: number, 
   const out: { nivel: "alta" | "media" | "ok" | "info"; titulo: string; detalle: string }[] = [];
   const resueltas = servidas.filter(madura);
   const perdidas = servidas.filter(s => s.resultado.tipo === "PERDIDA");
+  // La tasa se mide con los servicios maduros y SUS pérdidas; nunca con las pérdidas de servicios recientes.
+  const perdidasMad = resueltas.filter(s => s.resultado.tipo === "PERDIDA");
   const pct = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 : 0);
   if (resueltas.length >= 5) {
-    const tasa = pct(resueltas.length - perdidas.length, resueltas.length);
+    const tasa = pct(resueltas.length - perdidasMad.length, resueltas.length);
     out.push(tasa >= metaTasa
-      ? { nivel: "ok", titulo: `Tasa de parición ${tasa} % (meta ${metaTasa} %)`, detalle: `De ${resueltas.length} servicios con resultado, ${resueltas.length - perdidas.length} parieron.` }
-      : { nivel: tasa < metaTasa - 10 ? "alta" : "media", titulo: `Tasa de parición ${tasa} %: por debajo de la meta (${metaTasa} %)`, detalle: `De ${resueltas.length} servicios con resultado se perdieron ${perdidas.length}. Abajo está en qué semana y con qué causa.` });
+      ? { nivel: "ok", titulo: `Tasa de parición ${tasa} % (meta ${metaTasa} %)`, detalle: `De ${resueltas.length} servicios de más de 120 días, ${resueltas.length - perdidasMad.length} parieron.` }
+      : { nivel: tasa < metaTasa - 10 ? "alta" : "media", titulo: `Tasa de parición ${tasa} %: por debajo de la meta (${metaTasa} %)`, detalle: `De ${resueltas.length} servicios de más de 120 días, parieron ${resueltas.length - perdidasMad.length} y se perdieron ${perdidasMad.length}. Arriba está en qué semana y con qué causa.` });
   }
   if (perdidas.length >= 2) {
     // Una repetición o una vacía que aparece después del día 45 casi siempre es una cerda que quedó vacía al principio y no se
@@ -191,10 +193,10 @@ function diagnosticar(servidas: Servida[], tandas: Tanda[], metaSemana: number, 
   const comparar = (nombre: string, clave: (s: Servida) => string) => {
     const grupos = new Map<string, { n: number; p: number }>();
     for (const s of resueltas) { const k = clave(s); const g = grupos.get(k) ?? { n: 0, p: 0 }; g.n++; if (s.resultado.tipo === "PERDIDA") g.p++; grupos.set(k, g); }
-    const promedio = resueltas.length ? perdidas.length / resueltas.length : 0;
+    const promedio = resueltas.length ? perdidasMad.length / resueltas.length : 0;
     for (const [k, g] of grupos) {
       if (g.n >= 3 && g.p >= 2 && g.p / g.n >= Math.max(0.25, promedio * 1.8))
-        out.push({ nivel: "media", titulo: `${nombre} ${k}: ${g.p} de ${g.n} servicios se perdieron (${pct(g.p, g.n)} %)`, detalle: `El promedio de la granja es ${pct(perdidas.length, resueltas.length)} %. ${nombre === "Reproductor" ? "Pedí un análisis de semen o probá con otro macho." : nombre === "Servido por" ? "Repasá con esa persona la detección de celo y la técnica de inseminación." : ""}` });
+        out.push({ nivel: "media", titulo: `${nombre} ${k}: ${g.p} de ${g.n} servicios se perdieron (${pct(g.p, g.n)} %)`, detalle: `El promedio de la granja es ${pct(perdidasMad.length, resueltas.length)} %. ${nombre === "Reproductor" ? "Pedí un análisis de semen o probá con otro macho." : nombre === "Servido por" ? "Repasá con esa persona la detección de celo y la técnica de inseminación." : ""}` });
     }
   };
   comparar("Reproductor", s => s.reproductorClave);

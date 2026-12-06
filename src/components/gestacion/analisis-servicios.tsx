@@ -148,18 +148,6 @@ export function AnalisisServiciosKurporc() {
             ))}
           </div>
 
-          {datos.lectura.length > 0 && (
-            <section style={{ ...tarjeta, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
-              <h3 style={{ margin: 0, fontSize: 13.5, fontWeight: 500 }}>Lo que dicen los servicios</h3>
-              {datos.lectura.map(d => { const nv = NIVEL[d.nivel]; return (
-                <div key={d.titulo} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: "8px 10px", borderRadius: "var(--radius-md)", background: nv.fondo }}>
-                  <nv.Icono size={16} style={{ color: nv.color, flexShrink: 0, marginTop: 1 }} aria-hidden />
-                  <div><div style={{ fontSize: 13, fontWeight: 500, color: nv.color }}>{d.titulo}</div><div style={{ fontSize: 12, color: "var(--text-secondary)" }}>{d.detalle}</div></div>
-                </div>
-              ); })}
-            </section>
-          )}
-
           <nav className="kp-no-imprimir" aria-label="Secciones" style={{ display: "flex", gap: 2, overflowX: "auto", borderBottom: "0.5px solid var(--border-default)" }}>
             {PESTANAS.map(([k, t]) => (
               <button key={k} type="button" onClick={() => setPestana(k)} style={{ background: "none", border: "none", padding: "8px 12px", fontSize: 13, cursor: "pointer", whiteSpace: "nowrap",
@@ -283,6 +271,17 @@ export function AnalisisServiciosKurporc() {
                   <button type="button" className="btn" style={{ height: 28, fontSize: 12 }} disabled={(pagina + 1) * POR_PAG >= datos.lista.length} onClick={() => setPagina(p => p + 1)}>Siguiente</button>
                 </div>
               )}
+            </section>
+          )}
+          {datos.lectura.length > 0 && (
+            <section style={{ ...tarjeta, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+              <h3 style={{ margin: 0, fontSize: 13.5, fontWeight: 500 }}>Lo que dicen los servicios</h3>
+              {datos.lectura.map(d => { const nv = NIVEL[d.nivel]; return (
+                <div key={d.titulo} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: "8px 10px", borderRadius: "var(--radius-md)", background: nv.fondo }}>
+                  <nv.Icono size={16} style={{ color: nv.color, flexShrink: 0, marginTop: 1 }} aria-hidden />
+                  <div><div style={{ fontSize: 13, fontWeight: 500, color: nv.color }}>{d.titulo}</div><div style={{ fontSize: 12, color: "var(--text-secondary)" }}>{d.detalle}</div></div>
+                </div>
+              ); })}
             </section>
           )}
         </>

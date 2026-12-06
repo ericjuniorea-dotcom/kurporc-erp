@@ -115,17 +115,6 @@ export function DesempenoGestacionKurporc() {
       {error && <div className="kp-alert kp-alert-danger" style={{ fontSize: 13 }}>{error}</div>}
       {datos && (
         <>
-          {datos.lectura.length > 0 && (
-            <section style={{ ...tarjeta, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
-              <h3 style={{ margin: 0, fontSize: 13.5, fontWeight: 500, color: "var(--text-primary)" }}>Lo que dicen los números</h3>
-              {datos.lectura.map(d => { const nv = NIVEL[d.nivel]; return (
-                <div key={d.titulo} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: "8px 10px", borderRadius: "var(--radius-md)", background: nv.fondo }}>
-                  <nv.Icono size={16} style={{ color: nv.color, flexShrink: 0, marginTop: 1 }} aria-hidden />
-                  <div><div style={{ fontSize: 13, fontWeight: 500, color: nv.color }}>{d.titulo}</div><div style={{ fontSize: 12, color: "var(--text-secondary)" }}>{d.detalle}</div></div>
-                </div>
-              ); })}
-            </section>
-          )}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 12, alignItems: "start" }}>
             <Bloque titulo="SERVICIOS" filas={datos.servicios} col1="Cantidad" col2="%" />
             <Bloque titulo="PÉRDIDAS REPRODUCTIVAS" filas={datos.perdidas} col1="Cantidad" col2="% de los servicios" />
@@ -155,6 +144,17 @@ export function DesempenoGestacionKurporc() {
             Servicios: los celos servidos entre las dos fechas (las montas o dosis del mismo celo cuentan una vez). Pérdidas: las que pasaron entre las dos fechas, aunque el servicio haya sido antes; el % es sobre los servicios del período.
             Intervalos: promedios de las cerdas servidas en el período. Pasá el cursor sobre la ⓘ para ver cómo se calcula cada dato.
           </p>
+          {datos.lectura.length > 0 && (
+            <section style={{ ...tarjeta, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+              <h3 style={{ margin: 0, fontSize: 13.5, fontWeight: 500, color: "var(--text-primary)" }}>Lo que dicen los números</h3>
+              {datos.lectura.map(d => { const nv = NIVEL[d.nivel]; return (
+                <div key={d.titulo} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: "8px 10px", borderRadius: "var(--radius-md)", background: nv.fondo }}>
+                  <nv.Icono size={16} style={{ color: nv.color, flexShrink: 0, marginTop: 1 }} aria-hidden />
+                  <div><div style={{ fontSize: 13, fontWeight: 500, color: nv.color }}>{d.titulo}</div><div style={{ fontSize: 12, color: "var(--text-secondary)" }}>{d.detalle}</div></div>
+                </div>
+              ); })}
+            </section>
+          )}
         </>
       )}
     </div>
