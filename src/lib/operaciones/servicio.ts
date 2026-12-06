@@ -95,3 +95,9 @@ export async function detalleOperacion(org: string, p: Permisos, numero: number)
     cambios: op.cambios.map(c => ({ campo: c.campo, antes: c.antes, despues: c.despues, motivo: c.motivo, quien: nombres.get(c.usuarioId) ?? "—", cuando: c.createdAt.toISOString() })),
   };
 }
+
+/** Número de operación (OP-000123) que la base le asignó a un registro recién guardado, o null si esa tabla no numera. */
+export async function codigoDe(tabla: string, registroId: string): Promise<string | null> {
+  const o = await prisma.operacion.findUnique({ where: { tabla_registroId: { tabla, registroId } }, select: { numero: true } });
+  return o ? formatoNumero(o.numero) : null;
+}

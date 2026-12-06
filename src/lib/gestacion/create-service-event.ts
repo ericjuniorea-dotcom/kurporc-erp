@@ -236,23 +236,26 @@ export async function createServiceEventForSow(
   let boarId:      string | undefined;
   let semenDoseId: string | undefined;
 
-  if (serviceType === "NATURAL_MOUNT" && boarCode) {
+  // El reproductor se resuelve en monta y también en IA (KurPorc Campo lo pide): en IA queda en la dosis
+  let machoId: string | undefined;
+  if (boarCode) {
     const boar = await prisma.boar.findFirst({
       where: { tenantId, OR: [{ identCode: boarCode }, { caravanaCode: { equals: boarCode, mode: "insensitive" } }, { erpCode: { equals: boarCode, mode: "insensitive" } }] },
       select: { id: true },
     });
     if (!boar) return { ok: false, error: `No hay un reproductor «${boarCode}» en el plantel. Elegilo de la lista.` };
-    boarId = boar.id;
+    machoId = boar.id;
+    if (serviceType === "NATURAL_MOUNT") boarId = boar.id;
   }
 
-  if (serviceType === "AI" && doseCode) {
+  if (serviceType === "AI" && (doseCode || machoId)) {
     const dose = await prisma.semenDose.create({
       data: {
         tenantId,
-        doseCode,
+        doseCode:        doseCode || `IA ${boarCode}`,
         elaborationDate: elaborationDate ? new Date(elaborationDate) : date,
         expiryDate:      expiryDate      ? new Date(expiryDate)      : addDays(date, 60),
-        boarId: boarId ?? undefined,
+        boarId: machoId ?? undefined,
       },
     });
     semenDoseId = dose.id;

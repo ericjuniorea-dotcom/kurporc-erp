@@ -11,8 +11,9 @@ import { datosNutricionDia, fechaDia } from "@/lib/nutricion/dia";
 import { consumoPorPeriodo } from "@/lib/nutricion/periodo";
 import { asegurarPlanSugerido, MODULOS_NUTRICION, esModuloNutricion } from "@/lib/nutricion/plan";
 import { registrarAuditoria } from "@/lib/seguridad/auditoria";
+import { codigoDe } from "@/lib/operaciones/servicio";
 
-type R = { ok: true; aviso?: string } | { ok: false; error: string };
+type R = { ok: true; aviso?: string; codigo?: string | null } | { ok: false; error: string };
 const DIA = 86_400_000;
 const FECHA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida");
 
@@ -56,14 +57,16 @@ export async function registrarConsumo(datos: z.input<typeof consumo>): Promise<
     if (!tipo) throw new Error("•Ese balanceado no existe.");
     if (d.farrowingId && !(await prisma.farrowingEvent.findFirst({ where: { id: d.farrowingId, tenantId: org }, select: { id: true } }))) throw new Error("•Esa camada no existe.");
     let aviso: string | undefined;
+    let regId = "";
     await conActor(session.user.id, async tx => {
       const reg = await tx.feedRecord.create({ data: { tenantId: org, feedTypeId: tipo.id, farrowingId: d.farrowingId ?? null, recordDate: fechaDia(d.fecha), quantityKg: d.kg, employeeId: session.user.id } });
+      regId = reg.id;
       if (!tipo.productoBalanceadoId) return;
       const r = await descontarStock(tx, { tenantId: org, productoId: tipo.productoBalanceadoId, cantidad: d.kg, origen: "ALIMENTACION", referenciaId: reg.id, usuarioId: session.user.id, nota: `Consumo del ${d.fecha.split("-").reverse().join("/")}` });
       if (r.faltante > 0) aviso = `Guardado. En el inventario faltaron ${r.faltante.toLocaleString("es-PY")} kg de ${tipo.name}: se descontó lo que había.`;
     });
     invalidateInventario(org);
-    return { ok: true, aviso };
+    return { ok: true, aviso, codigo: await codigoDe("feed_records", regId) };
   } catch (e) { return manejar(e); }
 }
 

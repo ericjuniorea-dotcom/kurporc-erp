@@ -4,6 +4,7 @@ import { getSession } from "@/lib/auth/config";
 import { prisma } from "@/lib/db/prisma";
 import { invalidateInventario } from "@/lib/cache";
 import { getPermisos, puede } from "@/lib/permisos/servidor";
+import { codigoDe } from "@/lib/operaciones/servicio";
 
 export async function POST(req: NextRequest, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
@@ -49,7 +50,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
 
   // Crear registro de aplicación y marcar el evento como aplicado — son
   // escrituras independientes, se disparan juntas en vez de una tras otra.
-  await Promise.all([
+  const [aplicacion] = await Promise.all([
     prisma.aplicacionVacuna.create({
       data: {
         tenantId,
@@ -61,6 +62,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
         responsable,
         observaciones,
       },
+      select: { id: true },
     }),
     prisma.eventoVacunacion.update({
       where: { id: evento.id },
@@ -76,5 +78,5 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
 
   if (loteVacunaId) invalidateInventario(tenantId);
 
-  return NextResponse.json({ success: true, mensaje: "Vacunación registrada correctamente." });
+  return NextResponse.json({ success: true, mensaje: "Vacunación registrada correctamente.", id: aplicacion.id, codigo: await codigoDe("aplicaciones_vacunas", aplicacion.id) });
 }

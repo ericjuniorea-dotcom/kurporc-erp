@@ -14,6 +14,7 @@ const RUTAS_PUBLICAS = [
   "/login", "/registro", "/recuperar", "/auth/", "/invitacion/",
   "/terminos", "/privacidad", "/condiciones", "/legal/", "/precios", "/mercado", "/tienda/",
   "/api/whatsapp/webhook", "/api/csp-report", "/api/cron/", "/sitemap.xml", "/robots.txt",
+  "/manifest.webmanifest", "/sw.js", // KurPorc Campo: el navegador los pide sin la sesión para instalar la app
 ];
 
 function esPublica(pathname: string) {
@@ -38,6 +39,8 @@ function politica(nonce: string): string {
     "style-src 'self' 'unsafe-inline'", // React escribe estilos en línea (style={{…}})
     `img-src 'self' data: blob: ${SUPABASE} https://lh3.googleusercontent.com`,
     "font-src 'self' data:",
+    "worker-src 'self'", // service worker de KurPorc Campo (con strict-dynamic, script-src no alcanza)
+    "manifest-src 'self'",
     `connect-src 'self' ${SUPABASE} ${SUPABASE_WS} ${TURNSTILE}${ES_DEV ? " ws:" : ""}`,
     `frame-src 'self' ${TURNSTILE}`, // CAPTCHA (Turnstile) se muestra en un iframe
     "frame-ancestors 'none'",

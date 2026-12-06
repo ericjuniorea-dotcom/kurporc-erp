@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/config";
 import { prisma } from "@/lib/db/prisma";
 import { getPermisos, puede } from "@/lib/permisos/servidor";
+import { registrarRepeticion } from "@/lib/gestacion/repeticion";
 
 export async function POST(req: NextRequest) {
   const session = await getSession();
@@ -20,63 +21,11 @@ export async function POST(req: NextRequest) {
 
   if (!sowId) return NextResponse.json({ error: "sowId requerido" }, { status: 400 });
 
-  // La cerda tiene que ser de esta granja
-  const cerda = await prisma.sow.findFirst({ where: { id: sowId, tenantId }, select: { id: true } });
-  if (!cerda) return NextResponse.json({ error: "Esa cerda no es de tu granja." }, { status: 404 });
-
   // Fecha al mediodía UTC (se ve el mismo día en cualquier zona horaria)
   const hoyIso = new Date().toISOString().slice(0, 10);
   const fechaIso = typeof fechaDeteccion === "string" && /^\d{4}-\d{2}-\d{2}/.test(fechaDeteccion) ? fechaDeteccion.slice(0, 10) : hoyIso;
-  const detDate = new Date(`${fechaIso}T12:00:00Z`);
-  if (fechaIso > hoyIso) return NextResponse.json({ error: "La fecha de la repetición no puede ser futura." }, { status: 400 });
-
-  // El servicio que repitió: el indicado o, si no vino, el último servicio de la cerda
-  const servicio = serviceEventId
-    ? await prisma.serviceEvent.findFirst({ where: { id: serviceEventId, tenantId, sowId }, select: { id: true, serviceDate: true } })
-    : await prisma.serviceEvent.findFirst({ where: { tenantId, sowId }, orderBy: { serviceDate: "desc" }, select: { id: true, serviceDate: true } });
-  if (!servicio) return NextResponse.json({ error: "Esta cerda no tiene un servicio para marcar como repetido." }, { status: 400 });
-  if (fechaIso < servicio.serviceDate.toISOString().slice(0, 10)) {
-    return NextResponse.json({ error: `La repetición no puede ser anterior al servicio (${servicio.serviceDate.toISOString().slice(0, 10).split("-").reverse().join("/")}).` }, { status: 400 });
-  }
-  // Una sola repetición por servicio
-  const ya = await prisma.heatRepeat.findFirst({ where: { tenantId, serviceEventId: servicio.id }, select: { repeatDate: true } });
-  if (ya) return NextResponse.json({ error: `La repetición de este servicio ya está registrada (${ya.repeatDate.toISOString().slice(0, 10).split("-").reverse().join("/")}).` }, { status: 409 });
-
-  // Actualizar estado cerda a EMPTY (requiere nuevo servicio)
-  await prisma.sow.update({
-    where: { id: sowId },
-    data: { plantelState: "EMPTY" },
-  }).catch(() => {});
-
-  // Registrar HeatRepeat para que pendientes-diagnostico la excluya correctamente
-  await prisma.heatRepeat.create({
-    data: {
-      tenantId,
-      sowId,
-      serviceEventId: servicio.id,
-      repeatDate:     detDate,
-      cause:          causaProbable || "Repetición de celo confirmada",
-      employeeId:     session.user.id ?? undefined,
-    },
-  }).catch(() => {});
-
-  // Marcar tarea de diagnóstico como completada (repetición de celo = diagnóstico implícito)
-  {
-    const tarea = await prisma.task.findFirst({
-      where: { tenantId, disparador: `servicio-${servicio.id}-diagnostico` },
-      select: { id: true },
-    });
-    if (tarea) {
-      await prisma.task.update({
-        where: { id: tarea.id },
-        data: {
-          fechaCompletada: detDate,
-          notas: `Repetición de celo detectada${causaProbable ? ` — ${causaProbable}` : ""}`,
-          prioridad: "completada",
-        },
-      }).catch(() => {});
-    }
-  }
+  const r = await registrarRepeticion(tenantId, session.user.id ?? undefined, { sowId, serviceEventId, fechaIso, causa: causaProbable });
+  if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });
 
   // Crear tarea de nuevo servicio si repite
   const sow = await prisma.sow.findUnique({ where: { id: sowId }, select: { identCode: true } });

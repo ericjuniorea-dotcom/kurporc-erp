@@ -237,7 +237,9 @@ export const DEFINICIONES: Record<string, Def> = {
   // ── Iniciación y Engorde ────────────────────────────────────────────────────
   weight_records: { grupo: "produccion", describir: async ids => new Map((await prisma.weightRecord.findMany({ where: { id: { in: ids } }, select: { id: true, animalCount: true, totalWeightKg: true, nurseryBatch: { select: { batchCode: true } }, growingBatch: { select: { batchCode: true } } } })).map(w => [w.id, { titulo: `Pesaje del lote ${w.nurseryBatch?.batchCode ?? w.growingBatch?.batchCode ?? ""}`, detalle: `${w.animalCount} animales · ${num(w.totalWeightKg)} kg`, anulada: false }])) },
   phase_changes: { grupo: "produccion", describir: generica("Cambio de fase") },
-  animal_events: { grupo: "produccion", describir: async ids => new Map((await prisma.animalEvent.findMany({ where: { id: { in: ids } }, select: { id: true, description: true } })).map(e => [e.id, { titulo: "Muerte en lote de Iniciación", detalle: e.description ?? "", anulada: false, href: "/recria" }])) },
+  animal_events: { grupo: "produccion", describir: async ids => new Map((await prisma.animalEvent.findMany({ where: { id: { in: ids } }, select: { id: true, description: true, eventType: true, sow: { select: { caravanaCode: true, identCode: true } } } })).map(e => [e.id, e.eventType === "HEAT_OBSERVED"
+    ? { titulo: `Celo de la cerda ${e.sow ? e.sow.caravanaCode || e.sow.identCode : ""}`.trim(), detalle: e.description ?? "", anulada: false, href: "/gestacion" }
+    : { titulo: "Muerte en lote de Iniciación", detalle: e.description ?? "", anulada: false, href: "/recria" }])) },
   growing_batches: { grupo: "produccion", describir: async ids => new Map((await prisma.growingBatch.findMany({ where: { id: { in: ids } }, select: { id: true, batchCode: true, currentCount: true } })).map(g => [g.id, { titulo: `Ingreso del lote de engorde ${g.batchCode}`, detalle: `${g.currentCount} animales hoy`, anulada: false, href: "/engorde" }])) },
   growing_deaths: { grupo: "produccion", describir: generica("Muerte en engorde") },
   growing_transfers: { grupo: "produccion", describir: generica("Transferencia entre lotes") },

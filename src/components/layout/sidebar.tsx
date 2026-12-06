@@ -13,7 +13,7 @@ import {
   IconTruck, IconUsers, IconCalculator,
   IconLayoutDashboard, IconBrandWhatsapp, IconShield,
   IconChartLine, IconLogout, IconDna, IconSettings, IconBuildingStore, IconShoppingCart,
-  IconClipboardCheck, IconMenu2, IconX, IconShieldLock, IconUsersGroup, IconListNumbers,
+  IconClipboardCheck, IconMenu2, IconX, IconShieldLock, IconUsersGroup, IconListNumbers, IconDeviceMobile,
 } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
 
@@ -36,6 +36,7 @@ const NAV_GROUPS = [
       { label: "Engorde",     href: "/engorde",     icon: IconChartLine,          permiso: "engorde.lotes.ver" },
       { label: "Sanidad y Nutrición", href: "/sanidad", icon: IconShield,         permiso: "sanidad.aplicaciones.ver|alimentacion.consumos.ver" },
       { label: "Tareas",      href: "/tareas",      icon: IconClipboardCheck,     permiso: "tareas.tareas.ver" },
+      { label: "App de campo", href: "/campo",      icon: IconDeviceMobile,       permiso: "gestacion.servicios.ver|maternidad.partos.ver|destete.lotes.ver|engorde.lotes.ver" },
     ],
   },
   {
