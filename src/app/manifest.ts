@@ -11,8 +11,8 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     orientation: "portrait",
-    background_color: "#ffffff",
-    theme_color: "#A31621",
+    background_color: "#f2f2f7",
+    theme_color: "#f2f2f7",
     lang: "es",
     icons: [
       { src: "/iconos/campo-192.png", sizes: "192x192", type: "image/png", purpose: "any" },

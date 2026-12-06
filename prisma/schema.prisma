@@ -3018,7 +3018,7 @@ model Prestamo {
   unidadId          String   @map("unidad_id") @db.Uuid
   acreedorId        String   @map("acreedor_id") @db.Uuid
   concepto          String
-  numeroOperacion String? @map("numero_operacion") // número del préstamo en el banco
+  numeroOperacion   String?  @map("numero_operacion") // número del préstamo en el banco
   montoRecibidoGs   BigInt   @map("monto_recibido_gs")
   cuotaMensualGs    BigInt   @map("cuota_mensual_gs")
   numeroCuotas      Int      @map("numero_cuotas")
@@ -4026,4 +4026,44 @@ model OperacionCambio {
 
   @@index([operacionId])
   @@map("operacion_cambio")
+}
+
+/// KurPorc Campo: envío de una carga desde el celular (clave única: si llega dos veces se guarda una sola)
+model CampoEnvio {
+  clave          String   @id @db.Uuid
+  organizacionId String   @map("organizacion_id")
+  usuarioId      String   @map("usuario_id")
+  tipo           String
+  estado         Int?
+  respuesta      Json?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([organizacionId, createdAt])
+  @@map("campo_envio")
+}
+
+/// KurPorc Campo: celular suscripto a avisos (Web Push)
+model PushSuscripcion {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizacionId String    @map("organizacion_id")
+  usuarioId      String    @map("usuario_id")
+  endpoint       String    @unique
+  p256dh         String
+  auth           String
+  dispositivo    String?
+  ultimoAviso    DateTime? @map("ultimo_aviso")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  @@index([organizacionId, usuarioId])
+  @@map("push_suscripcion")
+}
+
+/// Clave VAPID del servidor para los avisos (una sola fila)
+model PushClave {
+  id        Int      @id @default(1)
+  publica   String
+  privada   String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("push_clave")
 }

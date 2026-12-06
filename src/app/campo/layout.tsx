@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "KurPorc", statusBarStyle: "default" },
   icons: { icon: "/favicon.svg", apple: "/iconos/campo-180.png" },
 };
-export const viewport: Viewport = { themeColor: "#A31621", width: "device-width", initialScale: 1, viewportFit: "cover" };
+export const viewport: Viewport = { themeColor: "#f2f2f7", width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default async function CampoLayout({ children }: { children: React.ReactNode }) {
   const usuario = await getUsuario();
@@ -21,5 +21,5 @@ export default async function CampoLayout({ children }: { children: React.ReactN
   if (usuario.debeCambiarClave) redirect("/cuenta/cambiar-clave");
   const session = await getSession();
   if (!session) redirect("/dashboard");
-  return <div style={{ minHeight: "100dvh", background: "var(--bg-base)" }}>{children}</div>;
+  return children;
 }

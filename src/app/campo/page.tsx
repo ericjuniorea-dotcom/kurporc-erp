@@ -11,7 +11,6 @@ export default async function CampoPage() {
     <AppCampo
       granja={session?.user.farmName ?? "KurPorc"}
       nombre={(session?.user.name ?? "").split(" ")[0] || "Hola"}
-      nombreCompleto={session?.user.name ?? "Operador"}
       modulos={modulos}
       puede={{
         servicio: puede(permisos, "gestacion.servicios.crear"),

@@ -1,300 +1,359 @@
 "use client";
-// KurPorc Campo: la app del operador. Tres pantallas, pensadas para el pulgar:
-//   Hoy     → la orden de trabajo del día del módulo (qué hacer, con qué cerda y dónde); cada tarea abre su carga.
+// KurPorc Campo: la app del operador. Tres pestañas:
+//   Hoy     → la orden de trabajo del módulo (qué hacer, con qué cerda y dónde); cada tarea abre su carga.
 //   Cargar  → celo, servicio, vacuna y alimento.
-//   Hechas  → lo que cargó hoy en este celular, con su número de operación.
-import { useCallback, useEffect, useState } from "react";
+//   Hechas  → lo cargado hoy (con número de operación) y lo que espera señal para enviarse.
+// Anda sin señal: muestra la última orden de trabajo guardada y manda las cargas pendientes solas.
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  IconListCheck, IconPlus, IconHistory, IconRefresh, IconMapPin, IconCheck, IconChevronRight, IconFlame, IconDna2,
-  IconVaccine, IconBowl, IconAlertTriangle, IconLoader2, IconExternalLink, IconDownload,
+  IconChecklist, IconCirclePlus, IconClock, IconChevronRight, IconFlame, IconDna2, IconVaccine, IconBowl,
+  IconCheck, IconBell, IconBellRinging, IconDownload, IconWifiOff, IconCloudUpload, IconAlertCircle, IconRefresh,
 } from "@tabler/icons-react";
 import type { TareaCampo, ModuloCampo } from "@/lib/campo/hoy";
-import { FormServicio, FormCelo, FormVacuna, FormAlimento, Hoja, hoyISO, pedir, botonGrande, type Cerda, type Listo } from "./cargas";
+import { ContextoDatos, FormAlimento, FormCelo, FormServicio, FormTarea, FormVacuna, Hoja, Seccion, cuando, type Cerda, type DatosCampo, type Listo } from "./cargas";
+import { alCambiar, conCopia, descartar, envios as leerEnvios, guardar, leer, reintentar, sincronizar, type Envio } from "./almacen";
+import "./campo.css";
 
 type Props = {
-  granja: string; nombre: string; nombreCompleto: string;
+  granja: string; nombre: string;
   modulos: { clave: ModuloCampo; etiqueta: string }[];
   puede: { servicio: boolean; vacuna: boolean; alimento: boolean; tarea: boolean };
   soloLectura: boolean;
 };
 type HojaAbierta =
-  | { tipo: "servicio"; cerda?: Cerda } | { tipo: "celo"; cerda?: Cerda }
-  | { tipo: "vacuna"; tarea?: TareaCampo } | { tipo: "alimento" } | { tipo: "tilde"; tarea: TareaCampo };
-type Hecha = { codigo: string | null; titulo: string; hora: string };
+  | { tipo: "servicio"; cerda?: Cerda; tareaId?: string } | { tipo: "celo"; cerda?: Cerda; tareaId?: string }
+  | { tipo: "vacuna"; tarea?: TareaCampo } | { tipo: "alimento" } | { tipo: "tarea"; tarea: TareaCampo } | { tipo: "avisos" };
 
 const GRUPOS: TareaCampo["grupo"][] = ["Servicios y celos", "Partos y destetes", "Vacunas", "Diagnósticos", "Traslados", "Otras tareas"];
-const NIVEL = {
-  atrasado: { color: "var(--danger)", texto: "var(--danger-text)", fondo: "var(--danger-subtle)" },
-  hoy: { color: "var(--warning)", texto: "var(--warning-text)", fondo: "var(--warning-subtle)" },
-  pronto: { color: "var(--border-strong, var(--border-default))", texto: "var(--text-secondary)", fondo: "var(--bg-overlay)" },
-};
-const cuando = (t: TareaCampo) => (t.nivel === "atrasado" ? `Atrasada ${-t.enDias} día${t.enDias === -1 ? "" : "s"}` : t.enDias <= 0 ? "Hoy" : t.enDias === 1 ? "Mañana" : `En ${t.enDias} días`);
-const leer = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : d; } catch { return d; } };
-const guardar = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sin almacenamiento */ } };
+const COLOR = { atrasado: "var(--c-red)", hoy: "var(--c-orange)", pronto: "var(--c-text3)" };
+const hora = (iso: string) => new Intl.DateTimeFormat("es-PY", { hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 
-export function AppCampo({ granja, nombre, nombreCompleto, modulos, puede, soloLectura }: Props) {
+export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props) {
   const [modulo, setModulo] = useState<ModuloCampo | null>(modulos[0]?.clave ?? null);
   const [vista, setVista] = useState<"hoy" | "cargar" | "hechas">("hoy");
-  const [tareas, setTareas] = useState<TareaCampo[] | null>(null);
+  const [tareas, setTareas] = useState<{ lista: TareaCampo[]; at: string; copia: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
+  const [datos, setDatos] = useState<DatosCampo>({ cerdas: [], verracos: [] });
   const [hoja, setHoja] = useState<HojaAbierta | null>(null);
   const [listo, setListo] = useState<(Listo & { repetir: HojaAbierta | null }) | null>(null);
-  const [hechas, setHechas] = useState<Hecha[]>([]);
+  const [envios, setEnvios] = useState<Envio[]>([]);
+  const [enLinea, setEnLinea] = useState(true);
   const [instalar, setInstalar] = useState<{ prompt: () => Promise<void> } | null>(null);
-  const claveHechas = `kp-campo-hechas-${hoyISO()}`;
+  const [avisosActivos, setAvisosActivos] = useState(false);
 
-  // Módulo recordado en este celular; lo hecho hoy
+  // Inicio: módulo recordado, cargas guardadas, service worker, instalar, señal
   useEffect(() => {
     const m = leer<string | null>("kp-campo-modulo", null);
     if (m && modulos.some(x => x.clave === m)) setModulo(m as ModuloCampo);
-    setHechas(leer<Hecha[]>(claveHechas, []));
-  }, [modulos, claveHechas]);
+    setEnvios(leerEnvios());
+    setEnLinea(navigator.onLine);
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js", { scope: "/campo" }).then(async reg => {
+        const s = await reg.pushManager?.getSubscription().catch(() => null);
+        setAvisosActivos(!!s && typeof Notification !== "undefined" && Notification.permission === "granted");
+      }).catch(() => {});
+    }
+    const inst = (e: Event) => { e.preventDefault(); setInstalar({ prompt: () => (e as unknown as { prompt: () => Promise<void> }).prompt() }); };
+    const on = () => setEnLinea(true), off = () => setEnLinea(false);
+    window.addEventListener("beforeinstallprompt", inst);
+    window.addEventListener("online", on); window.addEventListener("offline", off);
+    const quitar = alCambiar(() => setEnvios(leerEnvios()));
+    return () => { window.removeEventListener("beforeinstallprompt", inst); window.removeEventListener("online", on); window.removeEventListener("offline", off); quitar(); };
+  }, [modulos]);
 
-  // Instalar la app (Android/Chrome); el service worker la hace instalable
-  useEffect(() => {
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js", { scope: "/campo" }).catch(() => {});
-    const f = (e: Event) => { e.preventDefault(); setInstalar({ prompt: () => (e as unknown as { prompt: () => Promise<void> }).prompt() }); };
-    window.addEventListener("beforeinstallprompt", f);
-    return () => window.removeEventListener("beforeinstallprompt", f);
-  }, []);
-
-  const cargar = useCallback(async () => {
+  const cargarTodo = useCallback(async () => {
     if (!modulo) return;
     setCargando(true); setError(null);
-    try { setTareas((await pedir<{ tareas: TareaCampo[] }>(`/api/campo/hoy?modulo=${modulo}`)).tareas); }
-    catch (e) { setError(e instanceof Error ? e.message : "No se pudo cargar."); }
+    try {
+      const [t, d] = await Promise.all([
+        conCopia<{ tareas: TareaCampo[] }>(`/api/campo/hoy?modulo=${modulo}`, `kp-campo-hoy-${modulo}`),
+        conCopia<DatosCampo>("/api/campo/datos", "kp-campo-datos"),
+      ]);
+      if (t) setTareas({ lista: t.datos.tareas, at: t.at, copia: t.copia });
+      else setError("Sin señal y todavía no hay una lista guardada en este celular.");
+      if (d) setDatos(d.datos);
+    } catch (e) { setError(e instanceof Error && e.message !== "sesion" ? e.message : "Tu sesión se cerró: volvé a ingresar."); }
     finally { setCargando(false); }
   }, [modulo]);
-  useEffect(() => { setTareas(null); void cargar(); }, [cargar]);
-  // Al volver a la app (desde otra o con el celular bloqueado), se actualiza sola
+
+  // Mandar lo pendiente y actualizar: al abrir, al volver la señal, al volver a la app y cada 30 s si queda algo
+  const sincronizarYCargar = useCallback(async () => {
+    const n = await sincronizar();
+    await cargarTodo();
+    return n;
+  }, [cargarTodo]);
+  useEffect(() => { setTareas(null); void sincronizarYCargar(); }, [sincronizarYCargar]);
   useEffect(() => {
-    const f = () => { if (document.visibilityState === "visible") void cargar(); };
-    document.addEventListener("visibilitychange", f);
-    return () => document.removeEventListener("visibilitychange", f);
-  }, [cargar]);
+    const vis = () => { if (document.visibilityState === "visible") void sincronizarYCargar(); };
+    const on = () => void sincronizarYCargar();
+    document.addEventListener("visibilitychange", vis); window.addEventListener("online", on);
+    return () => { document.removeEventListener("visibilitychange", vis); window.removeEventListener("online", on); };
+  }, [sincronizarYCargar]);
+  const pendientes = envios.filter(e => e.estado === "pendiente").length;
+  useEffect(() => {
+    if (!pendientes) return;
+    const t = setInterval(() => { void sincronizar().then(n => { if (n) void cargarTodo(); }); }, 30_000);
+    return () => clearInterval(t);
+  }, [pendientes, cargarTodo]);
 
   function elegirModulo(m: ModuloCampo) { setModulo(m); guardar("kp-campo-modulo", m); }
+  function terminado(l: Listo, repetir: HojaAbierta | null) { setHoja(null); setListo({ ...l, repetir }); if (!l.pendiente) void cargarTodo(); }
 
-  function terminado(l: Listo, repetir: HojaAbierta | null) {
-    setHoja(null);
-    setListo({ ...l, repetir });
-    const nuevas = [{ codigo: l.codigo, titulo: l.titulo, hora: new Date().toISOString() }, ...hechas].slice(0, 100);
-    setHechas(nuevas); guardar(claveHechas, nuevas);
-    void cargar();
-  }
-
-  function abrirTarea(t: TareaCampo) {
-    const a = t.accion;
-    if (a.tipo === "servicio") setHoja({ tipo: "servicio", cerda: { id: a.sowId, caravana: a.caravana } });
-    else if (a.tipo === "celo") setHoja({ tipo: "celo", cerda: { id: a.sowId, caravana: a.caravana } });
-    else if (a.tipo === "vacuna") setHoja({ tipo: "vacuna", tarea: t });
-    else if (a.tipo === "tilde") setHoja({ tipo: "tilde", tarea: t });
-  }
-  const puedeTarea = (t: TareaCampo) => !soloLectura && (t.accion.tipo === "servicio" || t.accion.tipo === "celo" ? puede.servicio : t.accion.tipo === "vacuna" ? puede.vacuna : t.accion.tipo === "tilde" ? puede.tarea : false);
-  const etiquetaAccion = (t: TareaCampo) => ({ servicio: "Cargar el servicio", celo: "Cargar el celo", vacuna: "Aplicar la vacuna", tilde: "Marcar como hecha", web: "Abrir en la web" })[t.accion.tipo];
-
-  if (!modulo) {
-    return <Marco granja={granja}><div style={{ ...caja, padding: 20, fontSize: 14, color: "var(--text-secondary)" }}>Tu usuario todavía no tiene un módulo asignado (Gestación, Maternidad, Iniciación o Engorde). Pedile al administrador que te lo habilite en Equipo.</div></Marco>;
-  }
-  const vacunas = (tareas ?? []).filter(t => t.accion.tipo === "vacuna");
+  // Las tareas ya resueltas desde este celular (aunque estén esperando señal) no se muestran
+  const resueltas = useMemo(() => new Set(envios.filter(e => e.estado !== "error" && e.tareaId).map(e => e.tareaId!)), [envios]);
+  const lista = (tareas?.lista ?? []).filter(t => !resueltas.has(t.id));
+  const vacunas = lista.filter(t => t.accion.tipo === "vacuna");
   const n = { atrasado: 0, hoy: 0, pronto: 0 };
-  for (const t of tareas ?? []) n[t.nivel]++;
+  for (const t of lista) n[t.nivel]++;
+
+  const accionable = (t: TareaCampo) => !soloLectura && (t.accion.tipo === "servicio" || t.accion.tipo === "celo" ? puede.servicio : t.accion.tipo === "vacuna" ? puede.vacuna : t.accion.tipo === "tilde" ? puede.tarea : false);
+  function abrir(t: TareaCampo) {
+    const a = t.accion;
+    if (a.tipo === "servicio") setHoja({ tipo: "servicio", cerda: datos.cerdas.find(c => c.id === a.sowId) ?? { id: a.sowId, caravana: a.caravana }, tareaId: t.id });
+    else if (a.tipo === "celo") setHoja({ tipo: "celo", cerda: datos.cerdas.find(c => c.id === a.sowId) ?? { id: a.sowId, caravana: a.caravana }, tareaId: t.id });
+    else if (a.tipo === "vacuna") setHoja({ tipo: "vacuna", tarea: t });
+    else if (a.tipo === "tilde") setHoja({ tipo: "tarea", tarea: t });
+  }
+
+  const hechasHoy = envios.filter(e => e.estado === "enviado");
+  const porEnviar = envios.filter(e => e.estado !== "enviado");
+  const etiquetaModulo = modulos.find(m => m.clave === modulo)?.etiqueta ?? "";
 
   return (
-    <Marco granja={granja}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 8 }}>
-        <div>
-          <div style={{ fontSize: 22, fontWeight: 600, color: "var(--text-primary)" }}>Hola, {nombre}</div>
-          <div style={{ fontSize: 13, color: "var(--text-muted)", textTransform: "capitalize" }}>{new Intl.DateTimeFormat("es-PY", { timeZone: "America/Asuncion", weekday: "long", day: "numeric", month: "long" }).format(new Date())}</div>
-        </div>
-        {instalar && (
-          <button type="button" className="btn" style={{ height: 34, fontSize: 12.5, display: "inline-flex", gap: 4, alignItems: "center" }} onClick={() => { void instalar.prompt(); setInstalar(null); }}>
-            <IconDownload size={15} /> Instalar
-          </button>
+    <ContextoDatos.Provider value={datos}>
+      <div className="kpc">
+        <header className="kpc-top">
+          <span className="kpc-top-titulo">{granja}</span>
+          <span className="kpc-top-acciones">
+            {instalar && <button type="button" className="kpc-icono-btn" aria-label="Instalar la app" onClick={() => { void instalar.prompt(); setInstalar(null); }}><IconDownload size={21} stroke={1.7} /></button>}
+            <button type="button" className="kpc-icono-btn" aria-label="Avisos" onClick={() => setHoja({ tipo: "avisos" })}>{avisosActivos ? <IconBellRinging size={21} stroke={1.7} /> : <IconBell size={21} stroke={1.7} />}</button>
+          </span>
+        </header>
+
+        <main className="kpc-main">
+          <div>
+            <h1 className="kpc-grande">{vista === "hoy" ? "Hoy" : vista === "cargar" ? "Cargar" : "Hechas"}</h1>
+            {vista === "hoy" && <div className="kpc-fecha" style={{ textTransform: "capitalize" }}>{new Intl.DateTimeFormat("es-PY", { timeZone: "America/Asuncion", weekday: "long", day: "numeric", month: "long" }).format(new Date())} · {nombre}</div>}
+          </div>
+
+          {!modulo ? (
+            <div className="kpc-nota">Tu usuario todavía no tiene un módulo (Gestación, Maternidad, Iniciación o Engorde). Pedile al administrador que te lo habilite en Equipo.</div>
+          ) : (
+            <>
+              {modulos.length > 1 && vista !== "hechas" && (
+                <div className="kpc-seg" role="tablist" aria-label="Módulo">
+                  {modulos.map(m => <button key={m.clave} type="button" role="tab" aria-selected={modulo === m.clave} onClick={() => elegirModulo(m.clave)}>{m.etiqueta}</button>)}
+                </div>
+              )}
+              {soloLectura && <div className="kpc-nota">Modo solo lectura: no se puede cargar.</div>}
+              {(!enLinea || tareas?.copia) && <div className="kpc-nota"><IconWifiOff size={17} stroke={1.8} aria-hidden /><span><strong>Sin señal.</strong> {tareas ? `Lista guardada a las ${hora(tareas.at)}.` : ""} Podés cargar igual.</span></div>}
+              {pendientes > 0 && <button type="button" className="kpc-nota" style={{ border: 0, width: "100%", textAlign: "left", cursor: "pointer" }} onClick={() => setVista("hechas")}><IconCloudUpload size={17} stroke={1.8} aria-hidden style={{ color: "var(--c-orange)" }} /><span><strong>{pendientes} por enviar.</strong> Se mandan solas cuando haya señal.</span></button>}
+
+              {vista === "hoy" && (
+                <>
+                  <div className="kpc-grupo kpc-resumen">
+                    {([["atrasado", "Atrasadas"], ["hoy", "Para hoy"], ["pronto", "Próximas"]] as const).map(([k, t]) => (
+                      <div key={k}><div className="kpc-num" style={{ color: n[k] && k !== "pronto" ? COLOR[k] : undefined }}>{tareas ? n[k] : "–"}</div><div className="kpc-num-et">{t}</div></div>
+                    ))}
+                  </div>
+                  {error && <div className="kpc-error">{error}</div>}
+                  {!tareas && !error && <div className="kpc-vacio">Cargando…</div>}
+                  {tareas && !lista.length && (
+                    <div className="kpc-grupo kpc-vacio"><IconCheck size={26} stroke={2} style={{ color: "var(--c-green)" }} aria-hidden /><div style={{ fontWeight: 600, color: "var(--c-text)", marginTop: 4 }}>Todo al día</div><div>No hay pendientes en {etiquetaModulo}.</div></div>
+                  )}
+                  {GRUPOS.map(g => {
+                    const xs = lista.filter(t => t.grupo === g);
+                    if (!xs.length) return null;
+                    return (
+                      <Seccion key={g} titulo={`${g} · ${xs.length}`}>
+                        {xs.map(t => {
+                          const cuerpo = (
+                            <>
+                              <span className="kpc-punto" style={{ background: COLOR[t.nivel] }} />
+                              <span className="kpc-fila-cuerpo">
+                                <span className="kpc-fila-titulo" style={{ display: "block" }}>{t.titulo}</span>
+                                {(t.detalle || t.donde) && <span className="kpc-fila-sub">{[t.donde, t.detalle].filter(Boolean).join(" · ")}</span>}
+                              </span>
+                              <span className="kpc-fila-fin" style={{ color: t.nivel === "atrasado" ? "var(--c-red)" : t.nivel === "hoy" ? "var(--c-orange)" : undefined }}>{cuando(t)}</span>
+                            </>
+                          );
+                          const estilo = { ["--sep-izq" as string]: "36px" } as React.CSSProperties;
+                          if (t.accion.tipo === "web") return <Link key={t.id} href={t.accion.href} className="kpc-fila" style={estilo}>{cuerpo}<IconChevronRight size={17} className="kpc-chev" /></Link>;
+                          if (accionable(t)) return <button key={t.id} type="button" className="kpc-fila" style={estilo} onClick={() => abrir(t)}>{cuerpo}<IconChevronRight size={17} className="kpc-chev" /></button>;
+                          return <div key={t.id} className="kpc-fila" style={estilo}>{cuerpo}</div>;
+                        })}
+                      </Seccion>
+                    );
+                  })}
+                  {tareas && (
+                    <button type="button" className="kpc-link" style={{ alignSelf: "center", fontSize: 13, display: "inline-flex", alignItems: "center", gap: 4, color: "var(--c-text2)" }} onClick={() => void sincronizarYCargar()} disabled={cargando}>
+                      <IconRefresh size={14} stroke={1.8} className={cargando ? "animate-spin" : undefined} /> Actualizado {hora(tareas.at)}
+                    </button>
+                  )}
+                </>
+              )}
+
+              {vista === "cargar" && (
+                <>
+                  <Seccion pie="Partos, destetes, muertes y diagnósticos se cargan en la web por ahora. Sin señal se guarda en el celular y se envía después.">
+                    {modulo === "GESTACION" && puede.servicio && <Opcion color="var(--c-orange)" Icono={IconFlame} titulo="Celo" sub="Detectado o repetición" onClick={() => setHoja({ tipo: "celo" })} />}
+                    {modulo === "GESTACION" && puede.servicio && <Opcion color="var(--c-accent)" Icono={IconDna2} titulo="Servicio" sub="Inseminación o monta" onClick={() => setHoja({ tipo: "servicio" })} />}
+                    {puede.vacuna && <Opcion color="var(--c-blue)" Icono={IconVaccine} titulo="Vacuna" sub="Programadas por Sanidad" fin={vacunas.length ? String(vacunas.length) : undefined} onClick={() => setHoja({ tipo: "vacuna" })} />}
+                    {puede.alimento && <Opcion color="var(--c-green)" Icono={IconBowl} titulo="Alimento" sub="Entrega de balanceado" onClick={() => setHoja({ tipo: "alimento" })} />}
+                  </Seccion>
+                </>
+              )}
+            </>
+          )}
+
+          {vista === "hechas" && (
+            <>
+              {porEnviar.length > 0 && (
+                <Seccion titulo="Por enviar" pie="Se mandan solas cuando hay señal. Si una no se pudo guardar, corregila o descartala.">
+                  {porEnviar.map(e => (
+                    <div key={e.clave} className="kpc-fila" style={{ ["--sep-izq" as string]: "48px" } as React.CSSProperties}>
+                      {e.estado === "error" ? <IconAlertCircle size={20} stroke={1.8} style={{ color: "var(--c-red)", flexShrink: 0 }} /> : <IconClock size={20} stroke={1.8} style={{ color: "var(--c-orange)", flexShrink: 0 }} />}
+                      <div className="kpc-fila-cuerpo">
+                        <div className="kpc-fila-titulo">{e.titulo}</div>
+                        <div className="kpc-fila-sub" style={{ color: e.estado === "error" ? "var(--c-red)" : undefined }}>{e.estado === "error" ? e.error : `Guardada a las ${hora(e.creada)} · esperando señal`}</div>
+                        {e.estado === "error" && (
+                          <div style={{ display: "flex", gap: 12 }}>
+                            <button type="button" className="kpc-link" style={{ fontSize: 13.5, padding: "4px 0" }} onClick={() => reintentar(e.clave)}>Reintentar</button>
+                            <button type="button" className="kpc-link" style={{ fontSize: 13.5, padding: "4px 0", color: "var(--c-red)" }} onClick={() => descartar(e.clave)}>Descartar</button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </Seccion>
+              )}
+              <Seccion titulo="Enviadas hoy" pie="Si algo quedó mal, avisá al encargado con el número de operación: se corrige en Operaciones.">
+                {!hechasHoy.length && <div className="kpc-vacio">Todavía no cargaste nada hoy desde este celular.</div>}
+                {hechasHoy.map(e => (
+                  <div key={e.clave} className="kpc-fila" style={{ ["--sep-izq" as string]: "48px" } as React.CSSProperties}>
+                    <IconCheck size={20} stroke={2} style={{ color: "var(--c-green)", flexShrink: 0 }} />
+                    <div className="kpc-fila-cuerpo"><div className="kpc-fila-titulo">{e.titulo}</div><div className="kpc-fila-sub">{hora(e.creada)}</div></div>
+                    {e.respuesta?.codigo && <Link href={`/operaciones/${Number(e.respuesta.codigo.slice(3))}`} className="kpc-fila-fin" style={{ color: "var(--c-accent)", fontWeight: 600 }}>{e.respuesta.codigo}</Link>}
+                  </div>
+                ))}
+              </Seccion>
+            </>
+          )}
+        </main>
+
+        <nav className="kpc-tabs" aria-label="Secciones">
+          {([["hoy", "Hoy", IconChecklist, n.atrasado + n.hoy], ["cargar", "Cargar", IconCirclePlus, 0], ["hechas", "Hechas", IconClock, pendientes]] as const).map(([k, t, Icono, c]) => (
+            <button key={k} type="button" onClick={() => setVista(k)} aria-current={vista === k ? "page" : undefined}>
+              <Icono size={25} stroke={1.6} aria-hidden />{t}
+              {c > 0 && <span className="kpc-insignia" style={k === "hechas" ? { background: "var(--c-orange)" } : undefined}>{c > 99 ? "99+" : c}</span>}
+            </button>
+          ))}
+        </nav>
+
+        {hoja?.tipo === "servicio" && <FormServicio cerdaInicial={hoja.cerda} tareaId={hoja.tareaId} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "servicio" })} />}
+        {hoja?.tipo === "celo" && <FormCelo cerdaInicial={hoja.cerda} tareaId={hoja.tareaId} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "celo" })} />}
+        {hoja?.tipo === "vacuna" && <FormVacuna tarea={hoja.tarea} pendientes={vacunas} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "vacuna" })} />}
+        {hoja?.tipo === "alimento" && modulo && <FormAlimento modulo={modulo} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "alimento" })} />}
+        {hoja?.tipo === "tarea" && <FormTarea tarea={hoja.tarea} onCerrar={() => setHoja(null)} onListo={l => terminado(l, null)} />}
+        {hoja?.tipo === "avisos" && <Avisos activos={avisosActivos} onCambio={setAvisosActivos} onCerrar={() => setHoja(null)} />}
+
+        {listo && (
+          <Hoja titulo="" onCerrar={() => setListo(null)} pie={
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {listo.siguiente && <button type="button" className="kpc-btn" onClick={() => { const s = listo.siguiente!; setListo(null); setHoja({ tipo: "servicio", cerda: datos.cerdas.find(c => c.id === s.cerda.id) ?? s.cerda }); }}>{listo.siguiente.etiqueta}</button>}
+              {listo.repetir && <button type="button" className={listo.siguiente ? "kpc-btn kpc-btn-2" : "kpc-btn kpc-btn-2"} onClick={() => { const r = listo.repetir!; setListo(null); setHoja(r); }}>Cargar otra</button>}
+              <button type="button" className="kpc-link" style={{ alignSelf: "center" }} onClick={() => { setListo(null); setVista("hoy"); }}>Listo</button>
+            </div>
+          }>
+            <div className="kpc-listo">
+              <div className="kpc-listo-icono" style={{ background: listo.pendiente ? "var(--c-orange)" : "var(--c-green)" }}>{listo.pendiente ? <IconCloudUpload size={28} stroke={2} /> : <IconCheck size={30} stroke={2.4} />}</div>
+              <h3>{listo.pendiente ? "Guardado en el celular" : "Guardado"}</h3>
+              <div style={{ fontSize: 15, color: "var(--c-text)" }}>{listo.titulo}</div>
+              {listo.codigo && <span className="kpc-op">{listo.codigo}</span>}
+              {listo.mensaje && <p style={{ margin: "8px 0 0", fontSize: 14, color: "var(--c-text2)", maxWidth: 360 }}>{listo.mensaje}</p>}
+            </div>
+            {listo.avisos?.map(a => <div key={a} className="kpc-atencion">{a}</div>)}
+          </Hoja>
         )}
       </div>
-
-      {modulos.length > 1 && (
-        <div role="tablist" aria-label="Módulo" style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }}>
-          {modulos.map(m => (
-            <button key={m.clave} type="button" role="tab" aria-selected={modulo === m.clave} onClick={() => elegirModulo(m.clave)}
-              style={{ flexShrink: 0, height: 36, padding: "0 14px", borderRadius: 99, fontSize: 13.5, fontWeight: 500, cursor: "pointer",
-                border: `1px solid ${modulo === m.clave ? "var(--accent)" : "var(--border-default)"}`,
-                background: modulo === m.clave ? "var(--accent)" : "var(--bg-surface)", color: modulo === m.clave ? "#fff" : "var(--text-secondary)" }}>
-              {m.etiqueta}
-            </button>
-          ))}
-        </div>
-      )}
-      {soloLectura && <div className="kp-alert kp-alert-warning" style={{ fontSize: 13 }}>Estás viendo en modo solo lectura: no se puede cargar.</div>}
-
-      {vista === "hoy" && (
-        <>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
-            {([["atrasado", "Atrasadas"], ["hoy", "Para hoy"], ["pronto", "Próximos días"]] as const).map(([k, t]) => (
-              <div key={k} style={{ ...caja, padding: "10px 12px", borderTop: `3px solid ${NIVEL[k].color}` }}>
-                <div style={{ fontSize: 24, fontWeight: 600, color: n[k] && k !== "pronto" ? NIVEL[k].texto : "var(--text-primary)", fontVariantNumeric: "tabular-nums" }}>{tareas ? n[k] : "–"}</div>
-                <div style={{ fontSize: 12, color: "var(--text-muted)" }}>{t}</div>
-              </div>
-            ))}
-          </div>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <h1 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>Orden de trabajo</h1>
-            <button type="button" onClick={() => void cargar()} disabled={cargando} aria-label="Actualizar"
-              style={{ background: "none", border: "none", color: "var(--accent-text)", display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13, cursor: "pointer", padding: 6 }}>
-              {cargando ? <IconLoader2 size={16} className="animate-spin" /> : <IconRefresh size={16} />} Actualizar
-            </button>
-          </div>
-          {error && <div className="kp-alert kp-alert-danger" style={{ fontSize: 13 }}>{error}</div>}
-          {!tareas && !error && <div style={{ ...caja, padding: 20, textAlign: "center", color: "var(--text-muted)", fontSize: 13 }}>Cargando…</div>}
-          {tareas && !tareas.length && (
-            <div style={{ ...caja, padding: 24, textAlign: "center" }}>
-              <IconCheck size={28} style={{ color: "var(--success)" }} aria-hidden />
-              <div style={{ fontSize: 15, fontWeight: 600, marginTop: 6 }}>Todo al día</div>
-              <div style={{ fontSize: 13, color: "var(--text-muted)" }}>No hay tareas pendientes en {modulos.find(m => m.clave === modulo)?.etiqueta}.</div>
-            </div>
-          )}
-          {tareas && GRUPOS.map(g => {
-            const xs = tareas.filter(t => t.grupo === g);
-            if (!xs.length) return null;
-            return (
-              <section key={g} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                <h2 style={{ margin: "4px 0 0", fontSize: 12, fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.06em" }}>{g} ({xs.length})</h2>
-                {xs.map(t => (
-                  <article key={t.id} style={{ ...caja, borderLeft: `4px solid ${NIVEL[t.nivel].color}`, padding: 12, display: "flex", flexDirection: "column", gap: 6 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start" }}>
-                      <div style={{ fontSize: 15, fontWeight: 600, color: "var(--text-primary)", minWidth: 0 }}>{t.titulo}</div>
-                      <span style={{ flexShrink: 0, fontSize: 11.5, fontWeight: 600, padding: "2px 8px", borderRadius: 99, background: NIVEL[t.nivel].fondo, color: NIVEL[t.nivel].texto }}>{cuando(t)}</span>
-                    </div>
-                    {t.detalle && <div style={{ fontSize: 13, color: "var(--text-secondary)" }}>{t.detalle}</div>}
-                    {t.donde && <div style={{ fontSize: 12.5, color: "var(--text-muted)", display: "flex", alignItems: "center", gap: 4 }}><IconMapPin size={14} aria-hidden />{t.donde}</div>}
-                    {t.accion.tipo === "web" ? (
-                      <Link href={t.accion.href} className="btn" style={{ ...botonTarea, textDecoration: "none" }}>Abrir en la web <IconExternalLink size={15} /></Link>
-                    ) : puedeTarea(t) ? (
-                      <button type="button" className="btn btn-primary" style={botonTarea} onClick={() => abrirTarea(t)}>{etiquetaAccion(t)} <IconChevronRight size={16} /></button>
-                    ) : null}
-                  </article>
-                ))}
-              </section>
-            );
-          })}
-        </>
-      )}
-
-      {vista === "cargar" && (
-        <>
-          <h1 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>¿Qué querés cargar?</h1>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-            {modulo === "GESTACION" && puede.servicio && <Mosaico Icono={IconFlame} titulo="Celo" texto="Celo detectado o repetición" onClick={() => setHoja({ tipo: "celo" })} />}
-            {modulo === "GESTACION" && puede.servicio && <Mosaico Icono={IconDna2} titulo="Servicio" texto="Inseminación o monta" onClick={() => setHoja({ tipo: "servicio" })} />}
-            {puede.vacuna && <Mosaico Icono={IconVaccine} titulo="Vacuna" texto={vacunas.length ? `${vacunas.length} por aplicar` : "Vacunas programadas"} onClick={() => setHoja({ tipo: "vacuna" })} />}
-            {puede.alimento && <Mosaico Icono={IconBowl} titulo="Alimento" texto="Entrega de balanceado" onClick={() => setHoja({ tipo: "alimento" })} />}
-          </div>
-          {soloLectura && <div style={{ fontSize: 13, color: "var(--text-muted)" }}>En solo lectura no se puede cargar.</div>}
-          <p style={{ margin: 0, fontSize: 12.5, color: "var(--text-muted)" }}>Partos, destetes, muertes y diagnósticos se siguen cargando en la web por ahora. Cada carga recibe su número de operación.</p>
-        </>
-      )}
-
-      {vista === "hechas" && (
-        <>
-          <h1 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>Lo que cargaste hoy</h1>
-          {!hechas.length && <div style={{ ...caja, padding: 20, textAlign: "center", fontSize: 13, color: "var(--text-muted)" }}>Todavía no cargaste nada hoy desde este celular.</div>}
-          {hechas.map((h, i) => (
-            <div key={`${h.hora}-${i}`} style={{ ...caja, padding: "10px 12px", display: "flex", gap: 10, alignItems: "center" }}>
-              <IconCheck size={18} style={{ color: "var(--success)", flexShrink: 0 }} aria-hidden />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 14, fontWeight: 500 }}>{h.titulo}</div>
-                <div style={{ fontSize: 12, color: "var(--text-muted)" }}>{new Intl.DateTimeFormat("es-PY", { hour: "2-digit", minute: "2-digit" }).format(new Date(h.hora))}</div>
-              </div>
-              {h.codigo && <Link href={`/operaciones/${Number(h.codigo.slice(3))}`} style={{ fontSize: 12.5, fontWeight: 600, color: "var(--accent-text)", fontVariantNumeric: "tabular-nums" }}>{h.codigo}</Link>}
-            </div>
-          ))}
-          <p style={{ margin: 0, fontSize: 12.5, color: "var(--text-muted)" }}>Si algo quedó mal, avisá al encargado con el número de operación: se corrige en Operaciones.</p>
-        </>
-      )}
-
-      {/* Barra de abajo */}
-      <nav aria-label="Secciones" style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 20, display: "grid", gridTemplateColumns: "repeat(3, 1fr)",
-        background: "var(--bg-surface)", borderTop: "0.5px solid var(--border-default)", paddingBottom: "env(safe-area-inset-bottom)" }}>
-        {([["hoy", "Hoy", IconListCheck, n.atrasado + n.hoy], ["cargar", "Cargar", IconPlus, 0], ["hechas", "Hechas", IconHistory, hechas.length]] as const).map(([k, t, Icono, c]) => (
-          <button key={k} type="button" onClick={() => setVista(k)} aria-current={vista === k ? "page" : undefined}
-            style={{ height: 60, background: "none", border: "none", cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2,
-              color: vista === k ? "var(--accent-text)" : "var(--text-muted)", fontSize: 12, fontWeight: vista === k ? 600 : 500, position: "relative" }}>
-            <Icono size={24} aria-hidden />{t}
-            {c > 0 && <span style={{ position: "absolute", top: 6, left: "calc(50% + 8px)", minWidth: 18, height: 18, borderRadius: 99, background: k === "hoy" ? "var(--accent)" : "var(--text-muted)", color: "#fff", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 4px" }}>{c}</span>}
-          </button>
-        ))}
-      </nav>
-
-      {hoja?.tipo === "servicio" && <FormServicio cerdaInicial={hoja.cerda} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "servicio", cerda: hoja.cerda })} />}
-      {hoja?.tipo === "celo" && <FormCelo cerdaInicial={hoja.cerda} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "celo" })} />}
-      {hoja?.tipo === "vacuna" && <FormVacuna tarea={hoja.tarea} pendientes={vacunas} nombreCompleto={nombreCompleto} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "vacuna" })} />}
-      {hoja?.tipo === "alimento" && <FormAlimento modulo={modulo} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "alimento" })} />}
-      {hoja?.tipo === "tilde" && <Tilde tarea={hoja.tarea} onCerrar={() => setHoja(null)} onListo={l => terminado(l, null)} />}
-
-      {listo && (
-        <Hoja titulo="Guardado" onCerrar={() => setListo(null)}>
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, padding: "16px 0", textAlign: "center" }}>
-            <div style={{ width: 64, height: 64, borderRadius: 99, background: "var(--success-subtle)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <IconCheck size={36} style={{ color: "var(--success)" }} aria-hidden />
-            </div>
-            <div style={{ fontSize: 17, fontWeight: 600 }}>{listo.titulo}</div>
-            {listo.codigo && <div style={{ fontSize: 13, color: "var(--text-muted)" }}>Número de operación <strong style={{ fontSize: 16, color: "var(--text-primary)", fontVariantNumeric: "tabular-nums" }}>{listo.codigo}</strong></div>}
-            {listo.mensaje && <div style={{ fontSize: 14, color: "var(--text-secondary)" }}>{listo.mensaje}</div>}
-            {listo.avisos?.map(a => <div key={a} className="kp-alert kp-alert-warning" style={{ fontSize: 13, display: "flex", gap: 6, alignItems: "flex-start", textAlign: "left" }}><IconAlertTriangle size={16} style={{ flexShrink: 0 }} />{a}</div>)}
-          </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            {listo.siguiente && <button type="button" className="btn btn-primary" style={botonGrande} onClick={() => { const s = listo.siguiente!; setListo(null); setHoja({ tipo: "servicio", cerda: s.cerda }); }}>{listo.siguiente.etiqueta}</button>}
-            {listo.repetir && <button type="button" className="btn" style={botonGrande} onClick={() => { const r = listo.repetir!; setListo(null); setHoja(r.tipo === "servicio" ? { tipo: "servicio" } : r); }}>Cargar otra</button>}
-            <button type="button" className="btn" style={botonGrande} onClick={() => { setListo(null); setVista("hoy"); }}>Volver a Hoy</button>
-          </div>
-        </Hoja>
-      )}
-    </Marco>
+    </ContextoDatos.Provider>
   );
 }
 
-function Tilde({ tarea, onCerrar, onListo }: { tarea: TareaCampo; onCerrar: () => void; onListo: (l: Listo) => void }) {
-  const [ocupado, setOcupado] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  async function hecha() {
-    if (tarea.accion.tipo !== "tilde") return;
-    setOcupado(true); setError(null);
-    try { await pedir(`/api/tareas/${tarea.accion.tareaId}/completar`, { method: "POST", body: JSON.stringify({ notas: "Hecha desde KurPorc Campo" }) }); onListo({ titulo: tarea.titulo, codigo: null, mensaje: "La tarea quedó marcada como hecha." }); }
-    catch (e) { setError(e instanceof Error ? e.message : "No se pudo guardar."); setOcupado(false); }
-  }
+function Opcion({ color, Icono, titulo, sub, fin, onClick }: { color: string; Icono: typeof IconFlame; titulo: string; sub: string; fin?: string; onClick: () => void }) {
   return (
-    <Hoja titulo="Marcar como hecha" onCerrar={onCerrar} pie={<button type="button" className="btn btn-primary" style={botonGrande} disabled={ocupado} onClick={() => void hecha()}>{ocupado ? "Guardando…" : "Sí, ya la hice"}</button>}>
-      <div style={{ fontSize: 16, fontWeight: 600 }}>{tarea.titulo}</div>
-      {tarea.detalle && <div style={{ fontSize: 14, color: "var(--text-secondary)" }}>{tarea.detalle}</div>}
-      {error && <div className="kp-alert kp-alert-danger" style={{ fontSize: 13 }}>{error}</div>}
-    </Hoja>
-  );
-}
-
-function Marco({ granja, children }: { granja: string; children: React.ReactNode }) {
-  return (
-    <>
-      <header style={{ position: "sticky", top: 0, zIndex: 10, background: "var(--accent)", color: "#fff", padding: "calc(env(safe-area-inset-top) + 10px) 16px 10px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <span style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.01em" }}>KurPorc <span style={{ fontWeight: 400, opacity: 0.85 }}>Campo</span></span>
-        <span style={{ fontSize: 12.5, opacity: 0.9, maxWidth: "55%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{granja}</span>
-      </header>
-      <main style={{ maxWidth: 560, margin: "0 auto", padding: "14px 16px calc(84px + env(safe-area-inset-bottom))", display: "flex", flexDirection: "column", gap: 12 }}>{children}</main>
-    </>
-  );
-}
-
-function Mosaico({ Icono, titulo, texto, onClick }: { Icono: typeof IconFlame; titulo: string; texto: string; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} style={{ ...caja, minHeight: 112, padding: 14, cursor: "pointer", textAlign: "left", display: "flex", flexDirection: "column", gap: 6, color: "var(--text-primary)" }}>
-      <span style={{ width: 40, height: 40, borderRadius: 12, background: "var(--accent-subtle)", color: "var(--accent-text)", display: "flex", alignItems: "center", justifyContent: "center" }}><Icono size={22} aria-hidden /></span>
-      <span style={{ fontSize: 16, fontWeight: 600 }}>{titulo}</span>
-      <span style={{ fontSize: 12.5, color: "var(--text-muted)" }}>{texto}</span>
+    <button type="button" className="kpc-fila" onClick={onClick} style={{ ["--sep-izq" as string]: "58px" } as React.CSSProperties}>
+      <span className="kpc-tile" style={{ background: color }}><Icono size={18} stroke={1.9} /></span>
+      <span className="kpc-fila-cuerpo"><span className="kpc-fila-titulo" style={{ display: "block" }}>{titulo}</span><span className="kpc-fila-sub">{sub}</span></span>
+      {fin && <span className="kpc-fila-fin">{fin}</span>}
+      <IconChevronRight size={17} className="kpc-chev" />
     </button>
   );
 }
 
-const caja: React.CSSProperties = { background: "var(--bg-surface)", border: "0.5px solid var(--border-default)", borderRadius: "var(--radius-lg)" };
-const botonTarea: React.CSSProperties = { height: 44, fontSize: 14, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 4, marginTop: 2 };
+// ─── Avisos en el celular ────────────────────────────────────────────────────
+function claveBytes(b64: string) {
+  const s = (b64 + "=".repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = atob(s); const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+function Avisos({ activos, onCambio, onCerrar }: { activos: boolean; onCambio: (v: boolean) => void; onCerrar: () => void }) {
+  const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const soporta = typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && typeof Notification !== "undefined";
+  const esIOS = typeof navigator !== "undefined" && /iPhone|iPad|iPod/.test(navigator.userAgent);
+  const instalada = typeof window !== "undefined" && (window.matchMedia("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true);
+  const bloqueados = soporta && Notification.permission === "denied";
+
+  async function activar() {
+    setOcupado(true); setMsg(null);
+    try {
+      const permiso = await Notification.requestPermission();
+      if (permiso !== "granted") throw new Error("No se dio permiso para los avisos.");
+      const reg = await navigator.serviceWorker.ready;
+      const { publica } = await (await fetch("/api/campo/avisos", { cache: "no-store" })).json();
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: claveBytes(publica) });
+      const r = await fetch("/api/campo/avisos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(sub.toJSON()) });
+      if (!r.ok) throw new Error("No se pudo guardar la suscripción.");
+      onCambio(true); setMsg({ ok: true, texto: "Listo: vas a recibir la orden de trabajo cada mañana a las 6." });
+    } catch (e) { setMsg({ ok: false, texto: e instanceof Error ? e.message : "No se pudieron activar." }); }
+    finally { setOcupado(false); }
+  }
+  async function desactivar() {
+    setOcupado(true);
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) { await fetch("/api/campo/avisos", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => {}); await sub.unsubscribe().catch(() => {}); }
+    onCambio(false); setOcupado(false); setMsg(null);
+  }
+  async function probar() {
+    setOcupado(true); setMsg(null);
+    const r = await fetch("/api/campo/avisos/probar", { method: "POST" }).catch(() => null);
+    setMsg(r?.ok ? { ok: true, texto: "Aviso enviado: tiene que aparecer en unos segundos." } : { ok: false, texto: "No se pudo enviar el aviso de prueba." });
+    setOcupado(false);
+  }
+
+  return (
+    <Hoja titulo="Avisos" onCerrar={onCerrar} pie={
+      soporta && !bloqueados && !(esIOS && !instalada) ? (
+        activos
+          ? <div style={{ display: "flex", flexDirection: "column", gap: 8 }}><button type="button" className="kpc-btn kpc-btn-2" disabled={ocupado} onClick={() => void probar()}>Mandar un aviso de prueba</button><button type="button" className="kpc-link" style={{ alignSelf: "center", color: "var(--c-red)" }} disabled={ocupado} onClick={() => void desactivar()}>Desactivar en este celular</button></div>
+          : <button type="button" className="kpc-btn" disabled={ocupado} onClick={() => void activar()}>{ocupado ? "Activando…" : "Activar avisos"}</button>
+      ) : undefined
+    }>
+      <div className="kpc-listo" style={{ paddingTop: 12 }}>
+        <div className="kpc-listo-icono" style={{ background: activos ? "var(--c-green)" : "var(--c-accent)" }}>{activos ? <IconBellRinging size={28} stroke={1.9} /> : <IconBell size={28} stroke={1.9} />}</div>
+        <h3>{activos ? "Avisos activados" : "Avisos en el celular"}</h3>
+        <p style={{ margin: 0, fontSize: 14, color: "var(--c-text2)", maxWidth: 380 }}>Cada mañana a las 6 te llega la orden de trabajo del día: lo atrasado y lo que hay para hoy en tus módulos.</p>
+      </div>
+      {!soporta && !esIOS && <div className="kpc-nota">Este navegador no permite avisos. Usá Chrome en Android.</div>}
+      {esIOS && !instalada && <div className="kpc-nota">En iPhone, primero agregá la app a la pantalla de inicio (Safari → Compartir → Agregar a inicio) y abrila desde el ícono. Ahí aparece la opción de activar los avisos.</div>}
+      {bloqueados && <div className="kpc-nota">Los avisos están bloqueados para esta app. Habilitalos en los ajustes del celular (Notificaciones → KurPorc) y volvé a entrar.</div>}
+      {msg && <div className={msg.ok ? "kpc-nota" : "kpc-error"}>{msg.texto}</div>}
+    </Hoja>
+  );
+}
