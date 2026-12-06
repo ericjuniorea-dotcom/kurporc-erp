@@ -125,14 +125,15 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
     <ContextoDatos.Provider value={datos}>
       <div className="kpc">
         <header className="kpc-top">
-          <span className="kpc-top-titulo">{granja}</span>
+          <span className="kpc-marca-kp"><i aria-hidden /><b>KurPorc</b><span>{granja}</span></span>
           <span className="kpc-top-acciones">
-            {instalar && <button type="button" className="kpc-icono-btn" aria-label="Instalar la app" onClick={() => { void instalar.prompt(); setInstalar(null); }}><IconDownload size={21} stroke={1.7} /></button>}
-            <button type="button" className="kpc-icono-btn" aria-label="Avisos" onClick={() => setHoja({ tipo: "avisos" })}>{avisosActivos ? <IconBellRinging size={21} stroke={1.7} /> : <IconBell size={21} stroke={1.7} />}</button>
+            {instalar && <button type="button" className="kpc-icono-btn" aria-label="Instalar la app" onClick={() => { void instalar.prompt(); setInstalar(null); }}><IconDownload size={21} stroke={1.5} /></button>}
+            <button type="button" className="kpc-icono-btn" aria-label="Avisos" onClick={() => setHoja({ tipo: "avisos" })}>{avisosActivos ? <IconBellRinging size={21} stroke={1.5} /> : <IconBell size={21} stroke={1.5} />}</button>
           </span>
         </header>
 
-        <main className="kpc-main">
+        <Cielo />
+        <main className="kpc-main" key={`${vista}-${modulo}`}>
           <div>
             <h1 className="kpc-grande">{vista === "hoy" ? "Hoy" : vista === "cargar" ? "Cargar" : "Hechas"}</h1>
             {vista === "hoy" && <div className="kpc-fecha" style={{ textTransform: "capitalize" }}>{new Intl.DateTimeFormat("es-PY", { timeZone: "America/Asuncion", weekday: "long", day: "numeric", month: "long" }).format(new Date())} · {nombre}</div>}
@@ -155,7 +156,7 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
                 <>
                   <div className="kpc-grupo kpc-resumen">
                     {([["atrasado", "Atrasadas"], ["hoy", "Para hoy"], ["pronto", "Próximas"]] as const).map(([k, t]) => (
-                      <div key={k}><div className="kpc-num" style={{ color: n[k] && k !== "pronto" ? COLOR[k] : undefined }}>{tareas ? n[k] : "–"}</div><div className="kpc-num-et">{t}</div></div>
+                      <div key={k}><div className="kpc-num">{tareas ? n[k] : "–"}</div><div className="kpc-num-et"><span className="kpc-punto" style={{ color: COLOR[k] }} />{t}</div></div>
                     ))}
                   </div>
                   {error && <div className="kpc-error">{error}</div>}
@@ -168,10 +169,10 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
                     if (!xs.length) return null;
                     return (
                       <Seccion key={g} titulo={`${g} · ${xs.length}`}>
-                        {xs.map(t => {
+                        {xs.map((t, i) => {
                           const cuerpo = (
                             <>
-                              <span className="kpc-punto" style={{ background: COLOR[t.nivel] }} />
+                              <span className="kpc-punto" style={{ color: COLOR[t.nivel] }} data-vivo={t.nivel === "atrasado" ? "" : undefined} />
                               <span className="kpc-fila-cuerpo">
                                 <span className="kpc-fila-titulo" style={{ display: "block" }}>{t.titulo}</span>
                                 {(t.detalle || t.donde) && <span className="kpc-fila-sub">{[t.donde, t.detalle].filter(Boolean).join(" · ")}</span>}
@@ -179,7 +180,7 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
                               <span className="kpc-fila-fin" style={{ color: t.nivel === "atrasado" ? "var(--c-red)" : t.nivel === "hoy" ? "var(--c-orange)" : undefined }}>{cuando(t)}</span>
                             </>
                           );
-                          const estilo = { ["--sep-izq" as string]: "36px" } as React.CSSProperties;
+                          const estilo = { ["--sep-izq" as string]: "37px", ["--i" as string]: i } as React.CSSProperties;
                           if (t.accion.tipo === "web") return <Link key={t.id} href={t.accion.href} className="kpc-fila" style={estilo}>{cuerpo}<IconChevronRight size={17} className="kpc-chev" /></Link>;
                           if (accionable(t)) return <button key={t.id} type="button" className="kpc-fila" style={estilo} onClick={() => abrir(t)}>{cuerpo}<IconChevronRight size={17} className="kpc-chev" /></button>;
                           return <div key={t.id} className="kpc-fila" style={estilo}>{cuerpo}</div>;
@@ -198,10 +199,10 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
               {vista === "cargar" && (
                 <>
                   <Seccion pie="Partos, destetes, muertes y diagnósticos se cargan en la web por ahora. Sin señal se guarda en el celular y se envía después.">
-                    {modulo === "GESTACION" && puede.servicio && <Opcion color="var(--c-orange)" Icono={IconFlame} titulo="Celo" sub="Detectado o repetición" onClick={() => setHoja({ tipo: "celo" })} />}
-                    {modulo === "GESTACION" && puede.servicio && <Opcion color="var(--c-accent)" Icono={IconDna2} titulo="Servicio" sub="Inseminación o monta" onClick={() => setHoja({ tipo: "servicio" })} />}
-                    {puede.vacuna && <Opcion color="var(--c-blue)" Icono={IconVaccine} titulo="Vacuna" sub="Programadas por Sanidad" fin={vacunas.length ? String(vacunas.length) : undefined} onClick={() => setHoja({ tipo: "vacuna" })} />}
-                    {puede.alimento && <Opcion color="var(--c-green)" Icono={IconBowl} titulo="Alimento" sub="Entrega de balanceado" onClick={() => setHoja({ tipo: "alimento" })} />}
+                    {modulo === "GESTACION" && puede.servicio && <Opcion i={0} Icono={IconFlame} titulo="Celo" sub="Detectado o repetición" onClick={() => setHoja({ tipo: "celo" })} />}
+                    {modulo === "GESTACION" && puede.servicio && <Opcion i={1} Icono={IconDna2} titulo="Servicio" sub="Inseminación o monta" onClick={() => setHoja({ tipo: "servicio" })} />}
+                    {puede.vacuna && <Opcion i={2} Icono={IconVaccine} titulo="Vacuna" sub="Programadas por Sanidad" fin={vacunas.length ? String(vacunas.length) : undefined} onClick={() => setHoja({ tipo: "vacuna" })} />}
+                    {puede.alimento && <Opcion i={3} Icono={IconBowl} titulo="Alimento" sub="Entrega de balanceado" onClick={() => setHoja({ tipo: "alimento" })} />}
                   </Seccion>
                 </>
               )}
@@ -246,8 +247,8 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
         <nav className="kpc-tabs" aria-label="Secciones">
           {([["hoy", "Hoy", IconChecklist, n.atrasado + n.hoy], ["cargar", "Cargar", IconCirclePlus, 0], ["hechas", "Hechas", IconClock, pendientes]] as const).map(([k, t, Icono, c]) => (
             <button key={k} type="button" onClick={() => setVista(k)} aria-current={vista === k ? "page" : undefined}>
-              <Icono size={25} stroke={1.6} aria-hidden />{t}
-              {c > 0 && <span className="kpc-insignia" style={k === "hechas" ? { background: "var(--c-orange)" } : undefined}>{c > 99 ? "99+" : c}</span>}
+              <Icono size={24} stroke={1.4} aria-hidden />{t}
+              {c > 0 && <span className="kpc-insignia" style={k === "hechas" ? { color: "var(--c-orange)" } : undefined}>{c > 99 ? "99+" : c}</span>}
             </button>
           ))}
         </nav>
@@ -268,7 +269,7 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
             </div>
           }>
             <div className="kpc-listo">
-              <div className="kpc-listo-icono" style={{ background: listo.pendiente ? "var(--c-orange)" : "var(--c-green)" }}>{listo.pendiente ? <IconCloudUpload size={28} stroke={2} /> : <IconCheck size={30} stroke={2.4} />}</div>
+              <Trazo color={listo.pendiente ? "var(--c-orange)" : "var(--c-green)"} figura={listo.pendiente ? "nube" : "tilde"} />
               <h3>{listo.pendiente ? "Guardado en el celular" : "Guardado"}</h3>
               <div style={{ fontSize: 15, color: "var(--c-text)" }}>{listo.titulo}</div>
               {listo.codigo && <span className="kpc-op">{listo.codigo}</span>}
@@ -282,10 +283,10 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
   );
 }
 
-function Opcion({ color, Icono, titulo, sub, fin, onClick }: { color: string; Icono: typeof IconFlame; titulo: string; sub: string; fin?: string; onClick: () => void }) {
+function Opcion({ Icono, titulo, sub, fin, onClick, i = 0 }: { Icono: typeof IconFlame; titulo: string; sub: string; fin?: string; onClick: () => void; i?: number }) {
   return (
-    <button type="button" className="kpc-fila" onClick={onClick} style={{ ["--sep-izq" as string]: "58px" } as React.CSSProperties}>
-      <span className="kpc-tile" style={{ background: color }}><Icono size={18} stroke={1.9} /></span>
+    <button type="button" className="kpc-fila" onClick={onClick} style={{ ["--sep-izq" as string]: "62px", ["--i" as string]: i } as React.CSSProperties}>
+      <span className="kpc-tile"><Icono size={18} stroke={1.5} /></span>
       <span className="kpc-fila-cuerpo"><span className="kpc-fila-titulo" style={{ display: "block" }}>{titulo}</span><span className="kpc-fila-sub">{sub}</span></span>
       {fin && <span className="kpc-fila-fin">{fin}</span>}
       <IconChevronRight size={17} className="kpc-chev" />
@@ -346,7 +347,7 @@ function Avisos({ activos, onCambio, onCerrar }: { activos: boolean; onCambio: (
       ) : undefined
     }>
       <div className="kpc-listo" style={{ paddingTop: 12 }}>
-        <div className="kpc-listo-icono" style={{ background: activos ? "var(--c-green)" : "var(--c-accent)" }}>{activos ? <IconBellRinging size={28} stroke={1.9} /> : <IconBell size={28} stroke={1.9} />}</div>
+        <Trazo color={activos ? "var(--c-green)" : "var(--c-text)"} figura="campana" />
         <h3>{activos ? "Avisos activados" : "Avisos en el celular"}</h3>
         <p style={{ margin: 0, fontSize: 14, color: "var(--c-text2)", maxWidth: 380 }}>Cada mañana a las 6 te llega la orden de trabajo del día: lo atrasado y lo que hay para hoy en tus módulos.</p>
       </div>
@@ -355,5 +356,27 @@ function Avisos({ activos, onCambio, onCerrar }: { activos: boolean; onCambio: (
       {bloqueados && <div className="kpc-nota">Los avisos están bloqueados para esta app. Habilitalos en los ajustes del celular (Notificaciones → KurPorc) y volvé a entrar.</div>}
       {msg && <div className={msg.ok ? "kpc-nota" : "kpc-error"}>{msg.texto}</div>}
     </Hoja>
+  );
+}
+
+/** Fondo: puntitos de contorno que suben despacio (posiciones fijas para que el servidor y el celular coincidan). */
+const PUNTOS = [[6, 22, 0, 4, 14], [14, 30, -9, 6, -20], [23, 26, -3, 3, 10], [31, 34, -17, 7, -12], [40, 24, -6, 4, 18], [48, 38, -22, 5, -16], [57, 28, -12, 3, 12],
+  [65, 32, -2, 6, -10], [72, 25, -19, 4, 16], [80, 36, -8, 5, -18], [88, 29, -14, 3, 8], [94, 33, -25, 6, -14]];
+function Cielo() {
+  return (
+    <div className="kpc-cielo" aria-hidden>
+      {PUNTOS.map(([izq, dur, ret, tam, x], i) => <span key={i} style={{ left: `${izq}%`, ["--d" as string]: `${dur}s`, ["--r" as string]: `${ret}s`, ["--t" as string]: `${tam}px`, ["--x" as string]: `${x}px` } as React.CSSProperties} />)}
+    </div>
+  );
+}
+
+/** Ícono que se dibuja solo: un círculo y adentro una tilde, una nube con flecha o una campana. */
+function Trazo({ color, figura }: { color: string; figura: "tilde" | "nube" | "campana" }) {
+  const d = figura === "tilde" ? "M23 37 L32 46 L50 27" : figura === "nube" ? "M36 46 V28 M28 35 L36 27 L44 35" : "M28 42 V33 a8 8 0 0 1 16 0 V42 L46 45 H26 Z M33 48 a3 3 0 0 0 6 0";
+  return (
+    <svg className="kpc-listo-icono" viewBox="0 0 72 72" fill="none" stroke={color} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <circle cx="36" cy="36" r="34" />
+      <path d={d} strokeWidth={2} />
+    </svg>
   );
 }

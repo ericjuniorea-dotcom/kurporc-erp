@@ -123,14 +123,14 @@ function ElegirCerda({ valor, onCambio }: { valor: Cerda | null; onCambio: (c: C
   return (
     <Seccion titulo="Cerda" sinGrupo>
       <label className="kpc-buscar">
-        <IconSearch size={17} stroke={1.8} aria-hidden />
+        <IconSearch size={17} stroke={1.5} aria-hidden />
         <input type="search" inputMode="numeric" autoComplete="off" autoFocus placeholder="Caravana (alcanza con los últimos números)" value={q} onChange={e => setQ(e.target.value)} aria-label="Caravana" />
       </label>
       {q.trim() && (
         <div className="kpc-grupo">
           {!lista.length && <div className="kpc-vacio" style={{ padding: 16 }}>{cerdas.length ? `No hay una cerda activa con «${q.trim()}».` : "Todavía no se descargaron las cerdas: abrí la app una vez con señal."}</div>}
-          {lista.map(c => (
-            <button key={c.id} type="button" className="kpc-fila" onClick={() => onCambio(c)}>
+          {lista.map((c, i) => (
+            <button key={c.id} type="button" className="kpc-fila" onClick={() => onCambio(c)} style={{ ["--i" as string]: i } as React.CSSProperties}>
               <span style={{ fontSize: 16, fontWeight: 600, minWidth: 56, fontVariantNumeric: "tabular-nums" }}>{c.caravana}</span>
               <span className="kpc-fila-cuerpo kpc-fila-sub" style={{ marginTop: 0 }}>{sub(c)}</span>
             </button>
@@ -254,9 +254,9 @@ export function FormVacuna({ tarea, pendientes, onCerrar, onListo }: Base & { ta
       <Hoja titulo="Vacunas" onCerrar={onCerrar}>
         <Seccion titulo="Por aplicar" pie="Las programa Sanidad según el protocolo de cada etapa.">
           {!pendientes.length && <div className="kpc-vacio">No hay vacunas programadas para estos días.</div>}
-          {pendientes.map(t => (
-            <button key={t.id} type="button" className="kpc-fila" onClick={() => setElegida(t)} style={{ ["--sep-izq" as string]: "36px" }}>
-              <span className="kpc-punto" style={{ background: COLOR_NIVEL[t.nivel] }} />
+          {pendientes.map((t, i) => (
+            <button key={t.id} type="button" className="kpc-fila" onClick={() => setElegida(t)} style={{ ["--sep-izq" as string]: "37px", ["--i" as string]: i } as React.CSSProperties}>
+              <span className="kpc-punto" style={{ color: COLOR_NIVEL[t.nivel] }} />
               <span className="kpc-fila-cuerpo"><span className="kpc-fila-titulo">{t.titulo}</span><span className="kpc-fila-sub" style={{ display: "block" }}>{t.detalle}</span></span>
               <span className="kpc-fila-fin" style={{ color: t.nivel === "atrasado" ? "var(--c-red)" : undefined }}>{cuando(t)}</span>
             </button>
@@ -269,7 +269,7 @@ export function FormVacuna({ tarea, pendientes, onCerrar, onListo }: Base & { ta
     <Hoja titulo="Vacuna" onCerrar={onCerrar} pie={<Guardar ocupado={ocupado} texto="Guardar" onClick={() => void guardar()} />}>
       <Seccion>
         <div className="kpc-fila">
-          <span className="kpc-tile" style={{ background: "var(--c-blue)" }}><IconVaccine size={18} stroke={1.8} /></span>
+          <span className="kpc-tile"><IconVaccine size={18} stroke={1.5} /></span>
           <div className="kpc-fila-cuerpo"><div className="kpc-fila-titulo">{a.vacuna}</div><div className="kpc-fila-sub">{[a.a, elegida?.detalle].filter(Boolean).join(" · ")}</div></div>
         </div>
       </Seccion>
