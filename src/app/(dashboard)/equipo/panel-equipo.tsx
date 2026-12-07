@@ -13,7 +13,7 @@ import { InputNumero } from "@/components/ui/input-numero";
 
 type Rol = { id: string; codigo: string; nombre: string; descripcion: string; permisos: string[] };
 type Miembro = {
-  id: string; nombre: string; email: string; avatarUrl: string | null; userId: string; cargo: string; estado: string;
+  id: string; nombre: string; email: string; avatarUrl: string | null; userId: string; cargo: string; estado: string; datos?: string | null;
   esPropietario: boolean; gestionada: boolean; rolId: string | null; rol: string; granjas: string[]; unidades: string[];
   limiteCompraGs: string | null; ajustes: { clave: string; efecto: string }[]; ultimoAcceso: string | null;
 };
@@ -111,6 +111,7 @@ export function PanelEquipo(p: Props) {
                         <div>
                           <div style={{ color: "var(--text-primary)" }}>{m.nombre}{m.userId === p.yo && <span style={{ color: "var(--text-muted)" }}> (vos)</span>}</div>
                           <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{m.cargo || m.email}</div>
+                          {m.datos && <div style={{ fontSize: 11, color: "var(--text-muted)", fontVariantNumeric: "tabular-nums" }}>{m.datos}</div>}
                         </div>
                       </div>
                     </td>

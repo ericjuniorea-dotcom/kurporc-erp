@@ -54,7 +54,10 @@ export default async function InvitacionPage({ params }: { params: Promise<{ tok
             Aceptar los Términos para continuar
           </Link>
         ) : (
-          <BotonAceptarInvitacion token={token} />
+          <>
+            <BotonAceptarInvitacion token={token} />
+            <p style={{ margin: 0, fontSize: 12, color: "var(--text-muted)" }}>Después de aceptar te vamos a pedir tus datos: nombre, apellido, fecha de nacimiento, cédula y celular.</p>
+          </>
         )}
       </div>
     </MarcoAuth>

@@ -13,7 +13,7 @@ import {
   IconTruck, IconUsers, IconCalculator,
   IconLayoutDashboard, IconBrandWhatsapp, IconShield,
   IconChartLine, IconLogout, IconDna, IconSettings, IconBuildingStore, IconShoppingCart,
-  IconClipboardCheck, IconMenu2, IconX, IconShieldLock, IconUsersGroup, IconListNumbers, IconDeviceMobile,
+  IconClipboardCheck, IconMenu2, IconX, IconShieldLock, IconUsersGroup, IconListNumbers, IconDeviceMobile, IconUser,
 } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
 
@@ -207,6 +207,10 @@ export function Sidebar({ farmName, permisos, organizacionActiva, membresias, es
               <span style={{ fontSize: 13, color: "var(--text-primary)", fontWeight: 500 }}>Panel de plataforma</span>
             </Link>
           )}
+          <Link href="/cuenta/mis-datos?next=/dashboard" className="nav-item">
+            <IconUser size={15} style={{ color: "var(--text-muted)", flexShrink: 0 }} aria-hidden />
+            <span style={{ fontSize: 13, color: "var(--text-secondary)" }}>Mis datos</span>
+          </Link>
           <Link href="/cuenta/seguridad" className={cn("nav-item", pathname === "/cuenta/seguridad" && "active")}>
             <IconShieldLock size={15} style={{ color: "var(--text-muted)", flexShrink: 0 }} aria-hidden />
             <span style={{ fontSize: 13, color: "var(--text-secondary)" }}>Seguridad de la cuenta</span>

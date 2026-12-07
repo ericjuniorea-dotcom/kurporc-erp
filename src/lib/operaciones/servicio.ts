@@ -55,7 +55,7 @@ async function modulos(org: string, tablas: string[]) {
   return (await prisma.operacion.groupBy({ by: ["modulo"], where: { organizacionId: org, tabla: { in: tablas } }, _count: true, orderBy: { modulo: "asc" } })).map(m => ({ modulo: m.modulo, n: m._count }));
 }
 
-type OpBase = { id: string; numero: number; modulo: string; tipo: string; tabla: string; registroId: string; fecha: Date | null; creadoPor: string | null; _count?: { cambios: number } };
+type OpBase = { id: string; numero: number; modulo: string; tipo: string; tabla: string; registroId: string; fecha: Date | null; creadoPor: string | null; createdAt: Date; _count?: { cambios: number } };
 async function describir(ops: OpBase[]) {
   const porTabla = new Map<string, string[]>();
   for (const o of ops) porTabla.set(o.tabla, [...(porTabla.get(o.tabla) ?? []), o.registroId]);
@@ -74,7 +74,7 @@ async function describir(ops: OpBase[]) {
     return {
       numero: o.numero, codigo: formatoNumero(o.numero), modulo: o.modulo, tipo: o.tipo, fecha: o.fecha?.toISOString() ?? null,
       titulo: d?.titulo ?? (d === undefined ? `${o.tipo} (registro borrado)` : o.tipo), detalle: d?.detalle ?? "", anulada: d?.anulada ?? false, href: d?.href ?? null,
-      quien: o.creadoPor ? nombres.get(o.creadoPor) ?? "—" : "—", cambios: o._count?.cambios ?? 0, corregible: !!def?.aplicar, existe: !!d, grupo: def?.grupo ?? "produccion",
+      quien: o.creadoPor ? nombres.get(o.creadoPor) ?? "Usuario dado de baja" : null, cargada: o.createdAt.toISOString(), cambios: o._count?.cambios ?? 0, corregible: !!def?.aplicar, existe: !!d, grupo: def?.grupo ?? "produccion",
     };
   });
 }

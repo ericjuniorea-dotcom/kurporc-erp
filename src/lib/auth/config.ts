@@ -57,6 +57,8 @@ export interface UsuarioSesion {
   onboardingCompleto: boolean;
   esSuperadmin: boolean;
   ayudaIndicadores: boolean; // Configuración → Generales
+  /** Le faltan los datos de la persona (nombre, apellido, nacimiento, cédula, celular): se piden antes de usar la granja */
+  faltanDatos: boolean;
 }
 
 export interface AppSession {
@@ -138,6 +140,7 @@ export const getUsuario = cache(async (): Promise<(UsuarioSesion & { aal: string
     select: {
       id: true, email: true, name: true, avatarUrl: true, language: true, isActive: true,
       debeCambiarClave: true, onboardingCompleto: true, authUserId: true, ayudaIndicadores: true,
+      nombres: true, apellidos: true, fechaNacimiento: true, documento: true, phone: true,
       adminPlataforma: { select: { userId: true } },
     },
     }),
@@ -150,6 +153,7 @@ export const getUsuario = cache(async (): Promise<(UsuarioSesion & { aal: string
     language: u.language, debeCambiarClave: u.debeCambiarClave, onboardingCompleto: u.onboardingCompleto,
     esSuperadmin: !!u.adminPlataforma,
     ayudaIndicadores: u.ayudaIndicadores,
+    faltanDatos: !u.adminPlataforma && (!u.nombres || !u.apellidos || !u.fechaNacimiento || !u.documento || !u.phone),
     aal: typeof claims.aal === "string" ? claims.aal : null,
     faltaSegundoFactor,
     // Términos y Privacidad vigentes sin aceptar (Fase 4): sin esto no se usa la plataforma

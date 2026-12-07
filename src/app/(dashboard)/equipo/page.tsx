@@ -9,6 +9,14 @@ import { PanelEquipo } from "./panel-equipo";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Equipo · KurPorc" };
 
+/** «34 años · CI 4567890 · 0981123456», o el aviso de que todavía no los cargó. */
+function datosPersona(p: { fechaNacimiento: Date | null; documento: string | null; phone: string | null }): string {
+  if (!p.fechaNacimiento && !p.documento) return "Todavía no cargó sus datos";
+  const edad = p.fechaNacimiento ? Math.floor((Date.now() - p.fechaNacimiento.getTime()) / (365.25 * 86_400_000)) : null;
+  return [edad !== null ? `${edad} años (${p.fechaNacimiento!.toISOString().slice(0, 10).split("-").reverse().join("/")})` : null,
+    p.documento ? `CI ${p.documento}` : null, p.phone].filter(Boolean).join(" · ");
+}
+
 export default async function EquipoPage() {
   const [session, permisos] = await Promise.all([getSession(), getPermisos()]);
   if (!session || !permisos) redirect("/login");
@@ -22,7 +30,7 @@ export default async function EquipoPage() {
       orderBy: [{ esPropietario: "desc" }, { createdAt: "asc" }],
       select: {
         id: true, cargo: true, estado: true, esPropietario: true, alcanceGranjas: true, alcanceUnidades: true, limiteCompraGs: true, rolId: true,
-        perfil: { select: { id: true, name: true, email: true, avatarUrl: true, ultimoAcceso: true, tipoAcceso: true } },
+        perfil: { select: { id: true, name: true, email: true, avatarUrl: true, ultimoAcceso: true, tipoAcceso: true, fechaNacimiento: true, documento: true, phone: true } },
         rol: { select: { nombre: true } },
         granjas: { select: { granjaId: true } }, unidades: { select: { unidadId: true } },
         permisosAjuste: { select: { permisoClave: true, efecto: true } },
@@ -37,6 +45,7 @@ export default async function EquipoPage() {
     prisma.unidadNegocio.findMany({ where: { organizacionId: o, activa: true }, select: { id: true, nombre: true, codigo: true } }),
   ]);
   const veActividad = puede(permisos, "equipo.auditoria.ver");
+  const verDatos = permisos.esPropietario || puede(permisos, "rrhh.datos_personales.ver");
   const eventos = veActividad
     ? await prisma.auditoria.findMany({ where: { organizacionId: o }, orderBy: { createdAt: "desc" }, take: 300,
         select: { id: true, createdAt: true, actorId: true, accion: true, entidad: true, detalle: true, ip: true } })
@@ -87,6 +96,8 @@ export default async function EquipoPage() {
             limiteCompraGs: m.limiteCompraGs === null ? null : m.limiteCompraGs.toString(),
             ajustes: m.permisosAjuste.map(a => ({ clave: a.permisoClave, efecto: a.efecto })),
             ultimoAcceso: m.perfil.ultimoAcceso?.toISOString() ?? null,
+            // Datos de la persona: solo con permiso de datos personales (o el dueño)
+            datos: verDatos ? datosPersona(m.perfil) : null,
           }))}
           invitaciones={invitaciones.map(i => ({ ...i, expiraEn: i.expiraEn.toISOString(), rol: roles.find(r => r.id === i.rolId)?.nombre ?? "—" }))}
           rolesDetalle={roles.map(r => ({ id: r.id, codigo: r.codigo, nombre: r.nombre, descripcion: r.descripcion ?? "", permisos: r.permisos.map(p => p.permisoClave), miembros: r._count.miembros }))}

@@ -28,6 +28,8 @@ export default async function DashboardLayout({
   if (usuario.faltaAceptarContrato) redirect("/legal/aceptar");
   // Cuenta gestionada con contraseña temporal: primero la cambia (Fase 3)
   if (usuario.debeCambiarClave) redirect("/cuenta/cambiar-clave");
+  // Datos de la persona (nombre, apellido, nacimiento, cédula, celular): se piden una vez, antes de usar la granja
+  if (usuario.faltanDatos) redirect("/cuenta/mis-datos");
 
   const session = await getSession();
   // Autenticado pero sin ninguna organización activa: primeros pasos o su cuenta (Fase 6)

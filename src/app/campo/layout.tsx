@@ -19,6 +19,8 @@ export default async function CampoLayout({ children }: { children: React.ReactN
   if (usuario.faltaSegundoFactor) redirect("/auth/segundo-factor");
   if (usuario.faltaAceptarContrato) redirect("/legal/aceptar");
   if (usuario.debeCambiarClave) redirect("/cuenta/cambiar-clave");
+  // Datos de la persona (nombre, apellido, nacimiento, cédula, celular): se piden una vez, antes de usar la granja
+  if (usuario.faltanDatos) redirect("/cuenta/mis-datos?next=/campo");
   const session = await getSession();
   if (!session) redirect("/dashboard");
   return children;

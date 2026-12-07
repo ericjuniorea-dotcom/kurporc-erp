@@ -10,7 +10,7 @@ import { Corregir } from "./corregir";
 export const dynamic = "force-dynamic";
 const tarjeta: React.CSSProperties = { background: "var(--bg-surface)", border: "0.5px solid var(--border-default)", borderRadius: "var(--radius-lg)" };
 const fecha = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "—");
-const fechaHora = (iso: string) => new Date(iso).toLocaleString("es-PY", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+const fechaHora = (iso: string) => new Intl.DateTimeFormat("es-PY", { timeZone: "America/Asuncion", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 
 export async function generateMetadata({ params }: { params: Promise<{ numero: string }> }) {
   return { title: `OP-${String((await params).numero).padStart(6, "0")} · Operaciones · KurPorc` };
@@ -39,7 +39,7 @@ export default async function OperacionPage({ params }: { params: Promise<{ nume
               </div>
               <div style={{ fontSize: 14, color: "var(--text-primary)" }}>{op.titulo}{op.anulada && <span style={{ color: "var(--danger-text)" }}> · anulada</span>}</div>
               {op.detalle && <div style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>{op.detalle}</div>}
-              <div style={{ fontSize: 12, color: "var(--text-muted)" }}>Fecha de la operación: {fecha(op.fecha)} · cargada el {fechaHora(op.creada)} por {op.quien}</div>
+              <div style={{ fontSize: 12, color: "var(--text-muted)" }}>Fecha de la operación: {fecha(op.fecha)} · cargada el {fechaHora(op.creada)} por {op.quien ?? "— (sin registro: importación de planillas)"}</div>
               {op.href && <Link href={op.href} style={{ alignSelf: "flex-start", fontSize: 12.5, color: "var(--accent-text)" }}>Ir al módulo →</Link>}
             </section>
 

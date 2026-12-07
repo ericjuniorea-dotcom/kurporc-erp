@@ -339,6 +339,10 @@ model User {
   passwordHash String? // legado NextAuth; la contraseña vive en Supabase Auth
   name         String
   phone        String? // Número WhatsApp del usuario/operario (+595)
+  nombres         String? // Datos de la persona (se piden al entrar a una granja)
+  apellidos       String?
+  fechaNacimiento DateTime? @map("fecha_nacimiento") @db.Date
+  documento       String? // cédula de identidad
   language     Language @default(ES)
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())

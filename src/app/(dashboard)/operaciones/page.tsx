@@ -12,6 +12,8 @@ export const metadata = { title: "Operaciones · KurPorc" };
 const tarjeta: React.CSSProperties = { background: "var(--bg-surface)", border: "0.5px solid var(--border-default)", borderRadius: "var(--radius-lg)" };
 const fecha = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "—");
 
+const fechaHora = (iso: string) => new Intl.DateTimeFormat("es-PY", { timeZone: "America/Asuncion", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+
 export default async function OperacionesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const [session, permisos] = await Promise.all([getSession(), getPermisos()]);
   if (!session || !permisos) redirect("/login");
@@ -59,7 +61,7 @@ export default async function OperacionesPage({ searchParams }: { searchParams: 
                     <div style={{ color: "var(--text-primary)" }}>{f.titulo}{f.anulada && <span style={{ fontSize: 10.5, color: "var(--danger-text)" }}> · anulada</span>}</div>
                     {f.detalle && <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{f.detalle}</div>}
                   </td>
-                  <td style={{ fontSize: 12 }}>{f.quien}</td>
+                  <td style={{ fontSize: 12, whiteSpace: "nowrap" }}>{f.quien ?? <span style={{ color: "var(--text-muted)" }} title="Cargada antes de que se registrara quién carga (importación de planillas)">Sin registro</span>}<div style={{ fontSize: 10.5, color: "var(--text-muted)", fontVariantNumeric: "tabular-nums" }}>{fechaHora(f.cargada)}</div></td>
                   <td style={{ whiteSpace: "nowrap", fontSize: 11 }}>{f.cambios > 0 && <span style={{ padding: "1px 6px", borderRadius: 999, background: "var(--warning-subtle)", color: "var(--warning-text)" }}>{f.cambios} corrección{f.cambios > 1 ? "es" : ""}</span>}</td>
                 </tr>
               ))}
