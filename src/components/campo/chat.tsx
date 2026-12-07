@@ -140,7 +140,7 @@ export function Conversacion({ canal, etiqueta, soloLectura, onCerrar }: { canal
               <div key={m.id} style={{ display: "contents" }}>
                 {nuevoDia && <div className="kpc-conv-dia">{diaLargo(m.at)}</div>}
                 <div className={`kpc-msj${m.yo ? " kpc-msj-yo" : ""}${mismo ? " kpc-msj-seguido" : ""}`}>
-                  {!m.yo && !mismo && <div className="kpc-msj-autor">{m.autor}</div>}
+                  {!m.yo && !mismo && <div className="kpc-msj-autor">{m.autor}{m.rol && <span> · {m.rol}</span>}</div>}
                   <div className="kpc-msj-burbuja">
                     <span className="kpc-msj-texto">{m.texto}</span>
                     <span className="kpc-msj-hora">{m.estado === "sin-enviar" ? <><IconClock size={11} stroke={2} /> sin enviar</> : m.estado === "enviando" ? "enviando…" : hhmm(m.at)}</span>

@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { KurPorcLogo } from "@/components/ui/logo";
@@ -76,6 +76,13 @@ export function Sidebar({ farmName, permisos, organizacionActiva, membresias, es
   const tiene = (p: string) => p === "*" || p.split("|").some(x => permisos.includes(x));
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  // Al cambiar de pantalla se cierra; abierto, la página de atrás no se mueve (el dedo desplaza solo el menú)
+  useEffect(() => { setMobileOpen(false); }, [pathname]);
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const o = document.body.style.overflow; document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = o; };
+  }, [mobileOpen]);
 
   return (
     <>
@@ -91,6 +98,9 @@ export function Sidebar({ farmName, permisos, organizacionActiva, membresias, es
         </button>
         <KurPorcLogo size="sm" />
         <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+          {tiene("gestacion.servicios.ver|maternidad.partos.ver|destete.lotes.ver|engorde.lotes.ver") && (
+            <Link href="/campo" aria-label="App de campo" className="mobile-topbar-btn"><IconDeviceMobile size={19} aria-hidden /></Link>
+          )}
           <CampanaAvisos />
           <ThemeToggle />
           <button
@@ -143,7 +153,7 @@ export function Sidebar({ farmName, permisos, organizacionActiva, membresias, es
         </div>
 
         {/* Nav */}
-        <nav style={{ flex: 1, padding: "8px 0", overflowY: "auto" }}>
+        <nav className="sidebar-nav" style={{ flex: 1, minHeight: 0, padding: "8px 0", overflowY: "auto" }}>
           {NAV_GROUPS.map((group) => {
             const visible = group.items.filter((item) =>
               tiene(item.permiso)

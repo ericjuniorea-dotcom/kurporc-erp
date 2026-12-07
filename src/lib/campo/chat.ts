@@ -13,7 +13,7 @@ export function canalesDe(p: Permisos | null): Canal[] {
   return ["GENERAL", ...modulosDe(p)];
 }
 
-export type MensajeChat = { id: string; canal: Canal; autor: string; autorId: string; yo: boolean; texto: string; at: string };
+export type MensajeChat = { id: string; canal: Canal; autor: string; rol?: string; autorId: string; yo: boolean; texto: string; at: string };
 
 /** Integrantes activos de la granja que ven el canal. */
 export async function integrantesDelCanal(organizacionId: string, canal: Canal): Promise<string[]> {

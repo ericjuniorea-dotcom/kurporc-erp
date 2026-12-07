@@ -10,7 +10,9 @@ import Link from "next/link";
 import {
   IconChecklist, IconCirclePlus, IconClock, IconChevronRight, IconFlame, IconDna2, IconVaccine, IconBowl,
   IconCheck, IconBell, IconBellRinging, IconDownload, IconWifiOff, IconCloudUpload, IconAlertCircle, IconRefresh, IconMessageCircle, IconMicrophone,
+  IconMenu2, IconWorld, IconUser, IconLogout,
 } from "@tabler/icons-react";
+import { signOut } from "@/lib/auth/sesion-cliente";
 import { Conversacion, ListaChat, type CanalResumen } from "./chat";
 import { CargarHablando } from "./voz";
 import type { Entendido } from "@/lib/campo/voz";
@@ -29,7 +31,7 @@ type HojaAbierta =
   | { tipo: "servicio"; cerda?: Cerda; tareaId?: string; inicial?: { monta?: boolean; verraco?: string; fecha?: string } }
   | { tipo: "celo"; cerda?: Cerda; tareaId?: string; fecha?: string }
   | { tipo: "vacuna"; tarea?: TareaCampo } | { tipo: "alimento"; inicial?: { kg?: number; fecha?: string; texto?: string } }
-  | { tipo: "tarea"; tarea: TareaCampo } | { tipo: "avisos" } | { tipo: "voz" };
+  | { tipo: "tarea"; tarea: TareaCampo } | { tipo: "avisos" } | { tipo: "voz" } | { tipo: "menu" };
 const DIAS = { hoy: 0, ayer: -1, anteayer: -2 } as const;
 
 const GRUPOS: TareaCampo["grupo"][] = ["Servicios y celos", "Partos y destetes", "Vacunas", "Diagnósticos", "Traslados", "Otras tareas"];
@@ -173,9 +175,10 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
     <ContextoDatos.Provider value={datos}>
       <div className="kpc">
         <header className="kpc-top">
-          <span className="kpc-marca-kp"><i aria-hidden /><b>KurPorc</b><span>{granja}</span></span>
+          <button type="button" className="kpc-marca-kp kpc-menu-btn" aria-label="Menú" onClick={() => setHoja({ tipo: "menu" })}>
+            <IconMenu2 size={19} stroke={1.5} style={{ color: "var(--c-text)", flexShrink: 0 }} /><i aria-hidden /><b>KurPorc</b><span>{granja}</span>
+          </button>
           <span className="kpc-top-acciones">
-            {instalar && <button type="button" className="kpc-icono-btn" aria-label="Instalar la app" onClick={() => { void instalar.prompt(); setInstalar(null); }}><IconDownload size={21} stroke={1.5} /></button>}
             {!soloLectura && modulo && <button type="button" className="kpc-icono-btn" aria-label="Cargar hablando" onClick={() => setHoja({ tipo: "voz" })}><IconMicrophone size={20} stroke={1.5} /></button>}
             <button type="button" className="kpc-icono-btn" aria-label="Avisos" onClick={() => setHoja({ tipo: "avisos" })}>{avisosActivos ? <IconBellRinging size={21} stroke={1.5} /> : <IconBell size={21} stroke={1.5} />}</button>
           </span>
@@ -309,6 +312,34 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
           ))}
         </nav>
 
+        {hoja?.tipo === "menu" && (
+          <Hoja titulo="Menú" onCerrar={() => setHoja(null)}>
+            <Seccion>
+              <a href="/dashboard" className="kpc-fila" style={{ ["--sep-izq" as string]: "62px", ["--i" as string]: 0 } as React.CSSProperties}>
+                <span className="kpc-tile"><IconWorld size={18} stroke={1.5} /></span>
+                <span className="kpc-fila-cuerpo"><span className="kpc-fila-titulo" style={{ display: "block" }}>Ir a KurPorc web</span><span className="kpc-fila-sub">Todos los módulos, informes y configuración</span></span>
+                <IconChevronRight size={17} className="kpc-chev" />
+              </a>
+              <a href="/cuenta/mis-datos?next=/campo" className="kpc-fila" style={{ ["--sep-izq" as string]: "62px", ["--i" as string]: 1 } as React.CSSProperties}>
+                <span className="kpc-tile"><IconUser size={18} stroke={1.5} /></span>
+                <span className="kpc-fila-cuerpo"><span className="kpc-fila-titulo" style={{ display: "block" }}>Mis datos</span><span className="kpc-fila-sub">{nombre}</span></span>
+                <IconChevronRight size={17} className="kpc-chev" />
+              </a>
+              <button type="button" className="kpc-fila" onClick={() => setHoja({ tipo: "avisos" })} style={{ ["--sep-izq" as string]: "62px", ["--i" as string]: 2 } as React.CSSProperties}>
+                <span className="kpc-tile">{avisosActivos ? <IconBellRinging size={18} stroke={1.5} /> : <IconBell size={18} stroke={1.5} />}</span>
+                <span className="kpc-fila-cuerpo"><span className="kpc-fila-titulo" style={{ display: "block" }}>Avisos</span><span className="kpc-fila-sub">{avisosActivos ? "Activados en este celular" : "Orden de trabajo y chat en el celular"}</span></span>
+                <IconChevronRight size={17} className="kpc-chev" />
+              </button>
+            </Seccion>
+            <Instalar prompt={instalar} onUsado={() => setInstalar(null)} />
+            <Seccion>
+              <button type="button" className="kpc-fila" onClick={() => void signOut({ callbackUrl: "/login?next=/campo" })} style={{ ["--sep-izq" as string]: "62px" } as React.CSSProperties}>
+                <span className="kpc-tile"><IconLogout size={18} stroke={1.5} /></span>
+                <span className="kpc-fila-cuerpo kpc-fila-titulo">Cerrar sesión</span>
+              </button>
+            </Seccion>
+          </Hoja>
+        )}
         {hoja?.tipo === "voz" && (
           <CargarHablando
             datos={datos}
@@ -356,6 +387,38 @@ function Opcion({ Icono, titulo, sub, fin, onClick, i = 0 }: { Icono: typeof Ico
       {fin && <span className="kpc-fila-fin">{fin}</span>}
       <IconChevronRight size={17} className="kpc-chev" />
     </button>
+  );
+}
+
+// ─── Instalar en el celular ──────────────────────────────────────────────────
+function Instalar({ prompt, onUsado }: { prompt: { prompt: () => Promise<void> } | null; onUsado: () => void }) {
+  const [entorno, setEntorno] = useState<{ ios: boolean; instalada: boolean } | null>(null);
+  useEffect(() => {
+    setEntorno({
+      ios: /iPhone|iPad|iPod/.test(navigator.userAgent),
+      instalada: window.matchMedia("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true,
+    });
+  }, []);
+  if (!entorno) return null;
+  const pasos = entorno.instalada ? "Ya está instalada: la abrís desde el ícono KurPorc de la pantalla de inicio."
+    : prompt ? "Queda como una app más en la pantalla de inicio, sin pasar por la tienda."
+    : entorno.ios ? "En Safari: tocá Compartir (el cuadrado con la flecha hacia arriba) → «Agregar a inicio» → Agregar."
+    : "En Chrome: tocá los tres puntitos de arriba a la derecha → «Instalar app» o «Agregar a la pantalla principal».";
+  return (
+    <Seccion titulo="Instalar en el celular" pie={pasos}>
+      {prompt && !entorno.instalada ? (
+        <button type="button" className="kpc-fila" onClick={() => { void prompt.prompt(); onUsado(); }} style={{ ["--sep-izq" as string]: "62px" } as React.CSSProperties}>
+          <span className="kpc-tile"><IconDownload size={18} stroke={1.5} /></span>
+          <span className="kpc-fila-cuerpo kpc-fila-titulo">Instalar KurPorc Campo</span>
+          <IconChevronRight size={17} className="kpc-chev" />
+        </button>
+      ) : (
+        <div className="kpc-fila" style={{ ["--sep-izq" as string]: "62px" } as React.CSSProperties}>
+          <span className="kpc-tile">{entorno.instalada ? <IconCheck size={18} stroke={1.8} /> : <IconDownload size={18} stroke={1.5} />}</span>
+          <span className="kpc-fila-cuerpo kpc-fila-titulo">{entorno.instalada ? "Instalada" : "Agregar a la pantalla de inicio"}</span>
+        </div>
+      )}
+    </Seccion>
   );
 }
 

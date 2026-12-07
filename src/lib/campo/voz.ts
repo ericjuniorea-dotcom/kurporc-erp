@@ -9,6 +9,8 @@ export type Entendido = {
   tipo: "celo" | "servicio" | "vacuna" | "alimento" | null;
   cerda?: CerdaVoz;
   cerdaDicha?: string; // el número que dijo y no está en el plantel
+  sugeridas?: CerdaVoz[]; // cerdas con un número parecido (le erró a un dígito)
+  verracosSugeridos?: VerracoVoz[];
   verraco?: VerracoVoz;
   monta?: boolean;
   fecha: "hoy" | "ayer" | "anteayer";
@@ -55,8 +57,60 @@ export function cifras(texto: string): string {
 }
 
 // ── Qué carga es y con qué datos ─────────────────────────────────────────────
+// ── Lo que el reconocedor suele oír mal en el galpón ─────────────────────────
+const PARECIDAS: [RegExp, string][] = [
+  [/\b(selo|cielo|sello|zelo|celos|selos|en selo)\b/g, "celo"],
+  [/\b(berraco|varraco|verraca|berraca|barraco|verraquito)\b/g, "verraco"],
+  [/\b(in semine|en semine|insemino|inseminamos|inseminaron|insemina|inseminar|inseminada|inseminacion)\b/g, "insemine"],
+  [/\b(kilo|quilos?|kgs)\b/g, "kilos"],
+  [/\b(vacunamos|vacune|vacunada|vacunacion|vacunaron)\b/g, "vacuna"],
+];
+
+/** Limpia lo dictado: números con palabras → cifras, palabras mal oídas, y lo repetido ("la 245 la 245", "celo celo") una sola vez. */
+export function limpiar(dicho: string): string {
+  let t = cifras(dicho).replace(/(\d)[.,](\d{3})\b/g, "$1$2"); // "1.203" → 1203
+  for (const [re, x] of PARECIDAS) t = t.replace(re, x);
+  const ws = t.split(" ");
+  // Frases repetidas seguidas (de 1 a 4 palabras): "celo de la 245 celo de la 245" → "celo de la 245"
+  for (let n = 4; n >= 1; n--) {
+    for (let i = 0; i + 2 * n <= ws.length; ) {
+      if (ws.slice(i, i + n).join(" ") === ws.slice(i + n, i + 2 * n).join(" ")) ws.splice(i + n, n);
+      else i++;
+    }
+  }
+  return ws.join(" ");
+}
+
+/** Distancia entre dos números de caravana (cuántos dígitos cambian, sobran o faltan). */
+function distancia(a: string, b: string): number {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+const numeroDe = (s: string) => soloAlfanum(s).replace(/^[a-z]+/, "").replace(/^0+/, "");
+
+/** Suma lo dicho en un segundo intento a lo entendido antes: lo nuevo completa lo que faltaba y corrige lo que vuelve a decir. */
+export function sumar(antes: Entendido, ahora: Entendido): Entendido {
+  const r: Entendido = { ...antes };
+  if (ahora.tipo && (!antes.tipo || ahora.tipo !== antes.tipo)) r.tipo = ahora.tipo;
+  if (ahora.cerda) { r.cerda = ahora.cerda; delete r.cerdaDicha; delete r.sugeridas; }
+  else if (!r.cerda && ahora.cerdaDicha) { r.cerdaDicha = ahora.cerdaDicha; r.sugeridas = ahora.sugeridas; }
+  if (ahora.verraco) { r.verraco = ahora.verraco; delete r.verracosSugeridos; }
+  if (ahora.monta) r.monta = true;
+  if (ahora.fecha !== "hoy") r.fecha = ahora.fecha;
+  if (ahora.kg) r.kg = ahora.kg;
+  if (ahora.vacuna) r.vacuna = ahora.vacuna;
+  if (ahora.textoBalanceado) r.textoBalanceado = `${antes.textoBalanceado ?? ""} ${ahora.textoBalanceado}`.trim();
+  return r;
+}
+
 export function entender(dicho: string, ctx: { cerdas: CerdaVoz[]; verracos: VerracoVoz[]; vacunas: VacunaVoz[] }): Entendido {
-  const t = cifras(dicho).replace(/(\d)[.,](\d{3})\b/g, "$1$2"); // "1.203" → 1203
+  let t = limpiar(dicho);
+  // Números partidos: "13 014" o "130 14" → 13014, si así existe una cerda
+  const existe = new Set(ctx.cerdas.map(c => numeroDe(c.caravana)));
+  t = t.replace(/\b(\d+) (\d+)\b/g, (m, a: string, b: string) => (existe.has(`${a}${b}`.replace(/^0+/, "")) && !existe.has(a) ? `${a}${b}` : m));
   const fecha: Entendido["fecha"] = /\banteayer\b|\bantes de ayer\b/.test(t) ? "anteayer" : /\bayer\b/.test(t) ? "ayer" : "hoy";
 
   const kgM = t.match(/(\d+(?:[.,]\d+)?)\s*(?:kilos?|kilogramos?|kg)\b/);
@@ -108,6 +162,18 @@ export function entender(dicho: string, ctx: { cerdas: CerdaVoz[]; verracos: Ver
     if (!r.cerdaDicha) r.cerdaDicha = n;
   }
   if (r.cerda) delete r.cerdaDicha;
+  // No está tal cual: las cerdas con el número más parecido (un dígito cambiado, de más o de menos)
+  if (!r.cerda && r.cerdaDicha && numeroDe(r.cerdaDicha).length >= 2) {
+    const dicho = numeroDe(r.cerdaDicha);
+    r.sugeridas = ctx.cerdas
+      .map(c => ({ c, d: distancia(numeroDe(c.caravana), dicho) }))
+      .filter(x => x.d === 1 || (x.d === 2 && dicho.length >= 5))
+      .sort((a, b) => a.d - b.d).slice(0, 4).map(x => x.c);
+  }
+  if (tipo === "servicio" && !r.verraco && numVerraco) {
+    const dicho = numeroDe(numVerraco);
+    r.verracosSugeridos = ctx.verracos.filter(v => dicho && distancia(numeroDe(v.codigo), dicho) === 1).slice(0, 4);
+  }
   return r;
 }
 

@@ -24,6 +24,16 @@ async function nombres(ids: string[]) {
   return new Map(us.map(u => [u.id, [u.nombres, u.apellidos].filter(Boolean).join(" ") || u.name]));
 }
 
+/** El rol de cada persona en la granja: el cargo que le puso el administrador, o el nombre de su rol. */
+async function roles(org: string, ids: string[]) {
+  const ms = await prisma.miembro.findMany({
+    where: { organizacionId: org, userId: { in: [...new Set(ids)] } },
+    select: { userId: true, cargo: true, esPropietario: true, rol: { select: { nombre: true } } },
+  });
+  const prolijo = (s: string) => (s === s.toUpperCase() ? s.charAt(0) + s.slice(1).toLowerCase() : s); // "JEFE DE PRODUCCION" → "Jefe de produccion"
+  return new Map(ms.map(m => [m.userId, prolijo(m.cargo?.trim() || m.rol?.nombre || (m.esPropietario ? "Administrador General" : ""))]));
+}
+
 export async function GET(req: NextRequest) {
   const c = await contexto();
   if (!c) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
@@ -56,7 +66,7 @@ export async function GET(req: NextRequest) {
     orderBy: { createdAt: "desc" }, take: 80,
   });
   ms.reverse();
-  const ns = await nombres(ms.map(m => m.usuarioId));
+  const [ns, rs] = await Promise.all([nombres(ms.map(m => m.usuarioId)), roles(c.org, ms.map(m => m.usuarioId))]);
   if (!c.plataforma) {
     const ahora = new Date();
     await prisma.chatLeido.upsert({
@@ -64,7 +74,7 @@ export async function GET(req: NextRequest) {
       create: { organizacionId: c.org, usuarioId: c.yo, canal, leidoHasta: ahora }, update: { leidoHasta: ahora },
     });
   }
-  const mensajes: MensajeChat[] = ms.map(m => ({ id: m.id, canal, autor: ns.get(m.usuarioId) ?? "Usuario dado de baja", autorId: m.usuarioId, yo: m.usuarioId === c.yo, texto: m.texto, at: m.createdAt.toISOString() }));
+  const mensajes: MensajeChat[] = ms.map(m => ({ id: m.id, canal, autor: ns.get(m.usuarioId) ?? "Usuario dado de baja", rol: rs.get(m.usuarioId) || undefined, autorId: m.usuarioId, yo: m.usuarioId === c.yo, texto: m.texto, at: m.createdAt.toISOString() }));
   return NextResponse.json({ mensajes });
 }
 

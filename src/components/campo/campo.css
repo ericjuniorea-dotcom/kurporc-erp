@@ -221,3 +221,6 @@ select.kpc-entrada { appearance: none; -webkit-appearance: none; text-align-last
 @keyframes kpc-onda { from { transform: scale(1); opacity: 0.7; } to { transform: scale(1.9); opacity: 0; } }
 .kpc-voz-texto { font-size: 15px; color: var(--c-text2); text-align: center; min-height: 40px; max-width: 340px; }
 .kpc-voz-dicho { font-size: 19px; font-weight: 500; letter-spacing: -0.02em; text-align: center; padding: 14px 8px 0; }
+.kpc-menu-btn { border: 0; background: none; padding: 6px 8px 6px 0; cursor: pointer; text-align: left; transition: transform 0.25s var(--c-ease); }
+.kpc-menu-btn:active { transform: scale(0.96); }
+.kpc-msj-autor span { font-weight: 400; color: var(--c-text3); }
