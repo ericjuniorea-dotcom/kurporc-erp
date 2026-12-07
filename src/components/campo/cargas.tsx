@@ -8,6 +8,7 @@ import type { TareaCampo, ModuloCampo } from "@/lib/campo/hoy";
 import type { DatosNutricionDia } from "@/lib/nutricion/dia";
 import { cargar, conCopia, hoyISO } from "./almacen";
 import type { TipoCarga, Respuesta } from "@/lib/campo/registrar";
+import { normalizar } from "@/lib/campo/voz";
 
 export type Cerda = { id: string; caravana: string; estado?: string; donde?: string | null; partos?: number; servida?: boolean };
 export type Verraco = { id: string; codigo: string; genetica: string | null };
@@ -142,14 +143,14 @@ function ElegirCerda({ valor, onCambio }: { valor: Cerda | null; onCambio: (c: C
 }
 
 // ─── Servicio ────────────────────────────────────────────────────────────────
-export function FormServicio({ cerdaInicial, tareaId, onCerrar, onListo }: Base & { cerdaInicial?: Cerda; tareaId?: string }) {
+export function FormServicio({ cerdaInicial, tareaId, inicial, onCerrar, onListo }: Base & { cerdaInicial?: Cerda; tareaId?: string; inicial?: { monta?: boolean; verraco?: string; fecha?: string } }) {
   const { verracos } = useContext(ContextoDatos);
   const [cerda, setCerda] = useState<Cerda | null>(cerdaInicial ?? null);
-  const [tipo, setTipo] = useState<"AI" | "NATURAL_MOUNT">("AI");
-  const [verraco, setVerraco] = useState(() => { try { return localStorage.getItem("kp-campo-verraco") ?? ""; } catch { return ""; } });
+  const [tipo, setTipo] = useState<"AI" | "NATURAL_MOUNT">(inicial?.monta ? "NATURAL_MOUNT" : "AI");
+  const [verraco, setVerraco] = useState(() => { if (inicial?.verraco) return inicial.verraco; try { return localStorage.getItem("kp-campo-verraco") ?? ""; } catch { return ""; } });
   const [dosis, setDosis] = useState("");
   const [peso, setPeso] = useState("");
-  const [fecha, setFecha] = useState(hoyISO());
+  const [fecha, setFecha] = useState(inicial?.fecha ?? hoyISO());
   const [nota, setNota] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -191,9 +192,9 @@ export function FormServicio({ cerdaInicial, tareaId, onCerrar, onListo }: Base 
 }
 
 // ─── Celo ────────────────────────────────────────────────────────────────────
-export function FormCelo({ cerdaInicial, tareaId, onCerrar, onListo }: Base & { cerdaInicial?: Cerda; tareaId?: string }) {
+export function FormCelo({ cerdaInicial, tareaId, fechaInicial, onCerrar, onListo }: Base & { cerdaInicial?: Cerda; tareaId?: string; fechaInicial?: string }) {
   const [cerda, setCerda] = useState<Cerda | null>(cerdaInicial ?? null);
-  const [fecha, setFecha] = useState(hoyISO());
+  const [fecha, setFecha] = useState(fechaInicial ?? hoyISO());
   const [nota, setNota] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -294,13 +295,13 @@ const NUTRICION: Record<ModuloCampo, string[]> = {
   GESTACION: ["GESTACION"], MATERNIDAD: ["MATERNIDAD_HEMBRAS", "MATERNIDAD_LECHONES"], INICIACION: ["INICIACION"], ENGORDE: ["ENGORDE"],
 };
 
-export function FormAlimento({ modulo, onCerrar, onListo }: Base & { modulo: ModuloCampo }) {
-  const [fecha, setFecha] = useState(hoyISO());
+export function FormAlimento({ modulo, inicial, onCerrar, onListo }: Base & { modulo: ModuloCampo; inicial?: { kg?: number; fecha?: string; texto?: string } }) {
+  const [fecha, setFecha] = useState(inicial?.fecha ?? hoyISO());
   const [datos, setDatos] = useState<DatosNutricionDia | null>(null);
   const [sinDatos, setSinDatos] = useState(false);
   const [tipoId, setTipoId] = useState("");
   const [camada, setCamada] = useState("");
-  const [kg, setKg] = useState("");
+  const [kg, setKg] = useState(inicial?.kg ? String(inicial.kg) : "");
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
@@ -310,7 +311,14 @@ export function FormAlimento({ modulo, onCerrar, onListo }: Base & { modulo: Mod
       .catch(e => setError(e instanceof Error ? e.message : "No se pudo cargar."));
   }, []);
   const tipos = useMemo(() => (datos?.tipos ?? []).filter(t => NUTRICION[modulo].includes(t.modulo)), [datos, modulo]);
-  useEffect(() => { if (tipos.length === 1 && !tipoId) setTipoId(tipos[0].id); }, [tipos, tipoId]);
+  useEffect(() => {
+    if (tipoId || !tipos.length) return;
+    // Dicho por voz: el balanceado cuyo nombre aparece en lo que dijo (si es uno solo)
+    const dicho = inicial?.texto ? normalizar(inicial.texto) : "";
+    const porNombre = dicho ? tipos.filter(t => normalizar(t.nombre).split(" ").some(w => w.length >= 4 && dicho.includes(w))) : [];
+    if (porNombre.length === 1) setTipoId(porNombre[0].id);
+    else if (tipos.length === 1) setTipoId(tipos[0].id);
+  }, [tipos, tipoId, inicial?.texto]);
   const tipo = tipos.find(t => t.id === tipoId);
   const yaHoy = datos && datos.fecha === fecha ? datos.registros.filter(r => r.feedTypeId === tipoId && !r.anulado).reduce((s, r) => s + r.kg, 0) : 0;
 

@@ -1,19 +1,22 @@
 "use client";
-// KurPorc Campo: la app del operador. Tres pestañas:
+// KurPorc Campo: la app del operador. Cuatro pestañas:
 //   Hoy     → la orden de trabajo del módulo (qué hacer, con qué cerda y dónde); cada tarea abre su carga.
-//   Cargar  → celo, servicio, vacuna y alimento.
+//   Cargar  → celo, servicio, vacuna y alimento; también hablando (micrófono arriba a la derecha).
+//   Chat    → el chat de la granja (general y por módulo).
 //   Hechas  → lo cargado hoy (con número de operación) y lo que espera señal para enviarse.
 // Anda sin señal: muestra la última orden de trabajo guardada y manda las cargas pendientes solas.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   IconChecklist, IconCirclePlus, IconClock, IconChevronRight, IconFlame, IconDna2, IconVaccine, IconBowl,
-  IconCheck, IconBell, IconBellRinging, IconDownload, IconWifiOff, IconCloudUpload, IconAlertCircle, IconRefresh, IconMessageCircle,
+  IconCheck, IconBell, IconBellRinging, IconDownload, IconWifiOff, IconCloudUpload, IconAlertCircle, IconRefresh, IconMessageCircle, IconMicrophone,
 } from "@tabler/icons-react";
 import { Conversacion, ListaChat, type CanalResumen } from "./chat";
+import { CargarHablando } from "./voz";
+import type { Entendido } from "@/lib/campo/voz";
 import type { TareaCampo, ModuloCampo } from "@/lib/campo/hoy";
 import { ContextoDatos, FormAlimento, FormCelo, FormServicio, FormTarea, FormVacuna, Hoja, Seccion, cuando, type Cerda, type DatosCampo, type Listo } from "./cargas";
-import { alCambiar, conCopia, descartar, envios as leerEnvios, guardar, leer, reintentar, sincronizar, type Envio } from "./almacen";
+import { alCambiar, conCopia, descartar, envios as leerEnvios, guardar, hoyISO, leer, reintentar, sincronizar, type Envio } from "./almacen";
 import "./campo.css";
 
 type Props = {
@@ -23,8 +26,11 @@ type Props = {
   soloLectura: boolean;
 };
 type HojaAbierta =
-  | { tipo: "servicio"; cerda?: Cerda; tareaId?: string } | { tipo: "celo"; cerda?: Cerda; tareaId?: string }
-  | { tipo: "vacuna"; tarea?: TareaCampo } | { tipo: "alimento" } | { tipo: "tarea"; tarea: TareaCampo } | { tipo: "avisos" };
+  | { tipo: "servicio"; cerda?: Cerda; tareaId?: string; inicial?: { monta?: boolean; verraco?: string; fecha?: string } }
+  | { tipo: "celo"; cerda?: Cerda; tareaId?: string; fecha?: string }
+  | { tipo: "vacuna"; tarea?: TareaCampo } | { tipo: "alimento"; inicial?: { kg?: number; fecha?: string; texto?: string } }
+  | { tipo: "tarea"; tarea: TareaCampo } | { tipo: "avisos" } | { tipo: "voz" };
+const DIAS = { hoy: 0, ayer: -1, anteayer: -2 } as const;
 
 const GRUPOS: TareaCampo["grupo"][] = ["Servicios y celos", "Partos y destetes", "Vacunas", "Diagnósticos", "Traslados", "Otras tareas"];
 const COLOR = { atrasado: "var(--c-red)", hoy: "var(--c-orange)", pronto: "var(--c-text3)" };
@@ -130,6 +136,16 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
   const cerrarCharla = useCallback(() => { setCharla(null); void cargarCanales(); }, [cargarCanales]);
   const sinLeer = (canales ?? []).reduce((s, c) => s + c.sinLeer, 0);
 
+  // Cargar hablando: lo entendido abre el formulario ya completado (se revisa y se guarda ahí)
+  function seguirVoz(e: Entendido) {
+    const fecha = hoyISO(DIAS[e.fecha]);
+    const cerda = e.cerda ? (datos.cerdas.find(c => c.id === e.cerda!.id) ?? e.cerda) : undefined;
+    if (e.tipo === "celo") setHoja({ tipo: "celo", cerda, fecha });
+    else if (e.tipo === "servicio") setHoja({ tipo: "servicio", cerda, inicial: { monta: e.monta, verraco: e.verraco?.codigo, fecha } });
+    else if (e.tipo === "vacuna") setHoja({ tipo: "vacuna", tarea: e.vacuna ? vacunas.find(t => t.id === e.vacuna!.id) : undefined });
+    else if (e.tipo === "alimento") setHoja({ tipo: "alimento", inicial: { kg: e.kg, fecha, texto: e.textoBalanceado } });
+  }
+
   function elegirModulo(m: ModuloCampo) { setModulo(m); guardar("kp-campo-modulo", m); }
   function terminado(l: Listo, repetir: HojaAbierta | null) { setHoja(null); setListo({ ...l, repetir }); if (!l.pendiente) void cargarTodo(); }
 
@@ -160,6 +176,7 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
           <span className="kpc-marca-kp"><i aria-hidden /><b>KurPorc</b><span>{granja}</span></span>
           <span className="kpc-top-acciones">
             {instalar && <button type="button" className="kpc-icono-btn" aria-label="Instalar la app" onClick={() => { void instalar.prompt(); setInstalar(null); }}><IconDownload size={21} stroke={1.5} /></button>}
+            {!soloLectura && modulo && <button type="button" className="kpc-icono-btn" aria-label="Cargar hablando" onClick={() => setHoja({ tipo: "voz" })}><IconMicrophone size={20} stroke={1.5} /></button>}
             <button type="button" className="kpc-icono-btn" aria-label="Avisos" onClick={() => setHoja({ tipo: "avisos" })}>{avisosActivos ? <IconBellRinging size={21} stroke={1.5} /> : <IconBell size={21} stroke={1.5} />}</button>
           </span>
         </header>
@@ -232,6 +249,11 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
 
               {vista === "cargar" && (
                 <>
+                  {!soloLectura && (
+                    <Seccion>
+                      <Opcion i={0} Icono={IconMicrophone} titulo="Hablando" sub="Decí la carga y la app la completa" onClick={() => setHoja({ tipo: "voz" })} />
+                    </Seccion>
+                  )}
                   <Seccion pie="Partos, destetes, muertes y diagnósticos se cargan en la web por ahora. Sin señal se guarda en el celular y se envía después.">
                     {modulo === "GESTACION" && puede.servicio && <Opcion i={0} Icono={IconFlame} titulo="Celo" sub="Detectado o repetición" onClick={() => setHoja({ tipo: "celo" })} />}
                     {modulo === "GESTACION" && puede.servicio && <Opcion i={1} Icono={IconDna2} titulo="Servicio" sub="Inseminación o monta" onClick={() => setHoja({ tipo: "servicio" })} />}
@@ -287,10 +309,18 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
           ))}
         </nav>
 
-        {hoja?.tipo === "servicio" && <FormServicio cerdaInicial={hoja.cerda} tareaId={hoja.tareaId} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "servicio" })} />}
-        {hoja?.tipo === "celo" && <FormCelo cerdaInicial={hoja.cerda} tareaId={hoja.tareaId} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "celo" })} />}
+        {hoja?.tipo === "voz" && (
+          <CargarHablando
+            datos={datos}
+            vacunas={vacunas.flatMap(t => (t.accion.tipo === "vacuna" ? [{ id: t.id, vacuna: t.accion.vacuna, a: t.accion.a }] : []))}
+            permitido={{ celo: puede.servicio, servicio: puede.servicio, vacuna: puede.vacuna, alimento: puede.alimento }}
+            onCerrar={() => setHoja(null)} onSeguir={seguirVoz}
+          />
+        )}
+        {hoja?.tipo === "servicio" && <FormServicio cerdaInicial={hoja.cerda} tareaId={hoja.tareaId} inicial={hoja.inicial} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "servicio" })} />}
+        {hoja?.tipo === "celo" && <FormCelo cerdaInicial={hoja.cerda} tareaId={hoja.tareaId} fechaInicial={hoja.fecha} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "celo" })} />}
         {hoja?.tipo === "vacuna" && <FormVacuna tarea={hoja.tarea} pendientes={vacunas} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "vacuna" })} />}
-        {hoja?.tipo === "alimento" && modulo && <FormAlimento modulo={modulo} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "alimento" })} />}
+        {hoja?.tipo === "alimento" && modulo && <FormAlimento modulo={modulo} inicial={hoja.inicial} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "alimento" })} />}
         {hoja?.tipo === "tarea" && <FormTarea tarea={hoja.tarea} onCerrar={() => setHoja(null)} onListo={l => terminado(l, null)} />}
         {charla && <Conversacion key={charla.canal} canal={charla.canal} etiqueta={charla.etiqueta} soloLectura={soloLectura} onCerrar={cerrarCharla} />}
         {hoja?.tipo === "avisos" &&<Avisos activos={avisosActivos} onCambio={setAvisosActivos} onCerrar={() => setHoja(null)} />}
