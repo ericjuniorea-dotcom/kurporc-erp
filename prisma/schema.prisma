@@ -4071,3 +4071,26 @@ model PushClave {
 
   @@map("push_clave")
 }
+
+// KurPorc Campo · chat de la granja (canal general y uno por módulo)
+model ChatMensaje {
+  id             String   @id @db.Uuid
+  organizacionId String   @map("organizacion_id")
+  canal          String
+  usuarioId      String   @map("usuario_id")
+  texto          String
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([organizacionId, canal, createdAt])
+  @@map("chat_mensaje")
+}
+
+model ChatLeido {
+  organizacionId String   @map("organizacion_id")
+  usuarioId      String   @map("usuario_id")
+  canal          String
+  leidoHasta     DateTime @map("leido_hasta") @db.Timestamptz(3)
+
+  @@id([organizacionId, usuarioId, canal])
+  @@map("chat_leido")
+}

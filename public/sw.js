@@ -2,8 +2,8 @@
 //  · La app abre sin señal: la pantalla /campo se pide siempre a la red y, si no hay, se usa la última guardada.
 //  · Los archivos de la app (_next/static) no cambian nunca: se guardan la primera vez.
 //  · Los datos (API) NO pasan por acá: la app guarda en el celular lo necesario y manda las cargas pendientes sola.
-//  · Avisos: muestra la notificación y al tocarla abre la app.
-const VERSION = "kp-campo-v2";
+//  · Avisos: muestra la notificación y al tocarla abre la app (si es del chat, en esa conversación).
+const VERSION = "kp-campo-v3";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil((async () => {
@@ -60,7 +60,7 @@ self.addEventListener("notificationclick", e => {
   const destino = (e.notification.data && e.notification.data.url) || "/campo";
   e.waitUntil((async () => {
     const ventanas = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    for (const v of ventanas) if (new URL(v.url).pathname.startsWith("/campo")) { await v.focus(); return; }
+    for (const v of ventanas) if (new URL(v.url).pathname.startsWith("/campo")) { v.postMessage({ tipo: "abrir", url: destino }); await v.focus(); return; }
     await self.clients.openWindow(destino);
   })());
 });

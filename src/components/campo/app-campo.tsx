@@ -8,8 +8,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   IconChecklist, IconCirclePlus, IconClock, IconChevronRight, IconFlame, IconDna2, IconVaccine, IconBowl,
-  IconCheck, IconBell, IconBellRinging, IconDownload, IconWifiOff, IconCloudUpload, IconAlertCircle, IconRefresh,
+  IconCheck, IconBell, IconBellRinging, IconDownload, IconWifiOff, IconCloudUpload, IconAlertCircle, IconRefresh, IconMessageCircle,
 } from "@tabler/icons-react";
+import { Conversacion, ListaChat, type CanalResumen } from "./chat";
 import type { TareaCampo, ModuloCampo } from "@/lib/campo/hoy";
 import { ContextoDatos, FormAlimento, FormCelo, FormServicio, FormTarea, FormVacuna, Hoja, Seccion, cuando, type Cerda, type DatosCampo, type Listo } from "./cargas";
 import { alCambiar, conCopia, descartar, envios as leerEnvios, guardar, leer, reintentar, sincronizar, type Envio } from "./almacen";
@@ -31,7 +32,9 @@ const hora = (iso: string) => new Intl.DateTimeFormat("es-PY", { hour: "2-digit"
 
 export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props) {
   const [modulo, setModulo] = useState<ModuloCampo | null>(modulos[0]?.clave ?? null);
-  const [vista, setVista] = useState<"hoy" | "cargar" | "hechas">("hoy");
+  const [vista, setVista] = useState<"hoy" | "cargar" | "chat" | "hechas">("hoy");
+  const [canales, setCanales] = useState<CanalResumen[] | null>(null);
+  const [charla, setCharla] = useState<{ canal: string; etiqueta: string } | null>(null);
   const [tareas, setTareas] = useState<{ lista: TareaCampo[]; at: string; copia: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
@@ -98,6 +101,35 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
     return () => clearInterval(t);
   }, [pendientes, cargarTodo]);
 
+  // Chat: los canales y los sin leer (al abrir, al volver a la app y cada 20 s con la app a la vista)
+  const cargarCanales = useCallback(async () => {
+    const c = await conCopia<{ canales: CanalResumen[] }>("/api/campo/chat", "kp-campo-chat-canales").catch(() => null);
+    if (c) setCanales(c.datos.canales);
+  }, []);
+  useEffect(() => {
+    void cargarCanales();
+    const t = setInterval(() => { if (document.visibilityState === "visible") void cargarCanales(); }, 20_000);
+    const vis = () => { if (document.visibilityState === "visible") void cargarCanales(); };
+    document.addEventListener("visibilitychange", vis);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", vis); };
+  }, [cargarCanales]);
+  // Al tocar un aviso de chat se abre esa conversación (/campo?chat=CANAL, o un mensaje del service worker si la app ya estaba abierta)
+  useEffect(() => {
+    const abrirCanal = (url: string) => {
+      const k = new URL(url, location.origin).searchParams.get("chat");
+      if (!k) return;
+      setVista("chat");
+      setCharla({ canal: k, etiqueta: k === "GENERAL" ? "Toda la granja" : (modulos.find(m => m.clave === k)?.etiqueta ?? k) });
+    };
+    abrirCanal(location.href);
+    if (location.search) history.replaceState(null, "", "/campo");
+    const msj = (e: MessageEvent) => { if (e.data?.tipo === "abrir" && typeof e.data.url === "string") abrirCanal(e.data.url); };
+    navigator.serviceWorker?.addEventListener("message", msj);
+    return () => navigator.serviceWorker?.removeEventListener("message", msj);
+  }, [modulos]);
+  const cerrarCharla = useCallback(() => { setCharla(null); void cargarCanales(); }, [cargarCanales]);
+  const sinLeer = (canales ?? []).reduce((s, c) => s + c.sinLeer, 0);
+
   function elegirModulo(m: ModuloCampo) { setModulo(m); guardar("kp-campo-modulo", m); }
   function terminado(l: Listo, repetir: HojaAbierta | null) { setHoja(null); setListo({ ...l, repetir }); if (!l.pendiente) void cargarTodo(); }
 
@@ -135,15 +167,17 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
         <Cielo />
         <main className="kpc-main" key={`${vista}-${modulo}`}>
           <div>
-            <h1 className="kpc-grande">{vista === "hoy" ? "Hoy" : vista === "cargar" ? "Cargar" : "Hechas"}</h1>
+            <h1 className="kpc-grande">{vista === "hoy" ? "Hoy" : vista === "cargar" ? "Cargar" : vista === "chat" ? "Chat" : "Hechas"}</h1>
             {vista === "hoy" && <div className="kpc-fecha" style={{ textTransform: "capitalize" }}>{new Intl.DateTimeFormat("es-PY", { timeZone: "America/Asuncion", weekday: "long", day: "numeric", month: "long" }).format(new Date())} · {nombre}</div>}
           </div>
 
-          {!modulo ? (
+          {vista === "chat" ? (
+            <ListaChat canales={canales} onAbrir={c => setCharla({ canal: c.canal, etiqueta: c.etiqueta })} />
+          ) : !modulo ? (
             <div className="kpc-nota">Tu usuario todavía no tiene un módulo (Gestación, Maternidad, Iniciación o Engorde). Pedile al administrador que te lo habilite en Equipo.</div>
           ) : (
             <>
-              {modulos.length > 1 && vista !== "hechas" && (
+              {modulos.length > 1 && (vista === "hoy" || vista === "cargar") && (
                 <div className="kpc-seg" role="tablist" aria-label="Módulo">
                   {modulos.map(m => <button key={m.clave} type="button" role="tab" aria-selected={modulo === m.clave} onClick={() => elegirModulo(m.clave)}>{m.etiqueta}</button>)}
                 </div>
@@ -245,7 +279,7 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
         </main>
 
         <nav className="kpc-tabs" aria-label="Secciones">
-          {([["hoy", "Hoy", IconChecklist, n.atrasado + n.hoy], ["cargar", "Cargar", IconCirclePlus, 0], ["hechas", "Hechas", IconClock, pendientes]] as const).map(([k, t, Icono, c]) => (
+          {([["hoy", "Hoy", IconChecklist, n.atrasado + n.hoy], ["cargar", "Cargar", IconCirclePlus, 0], ["chat", "Chat", IconMessageCircle, sinLeer], ["hechas", "Hechas", IconClock, pendientes]] as const).map(([k, t, Icono, c]) => (
             <button key={k} type="button" onClick={() => setVista(k)} aria-current={vista === k ? "page" : undefined}>
               <Icono size={24} stroke={1.4} aria-hidden />{t}
               {c > 0 && <span className="kpc-insignia" style={k === "hechas" ? { color: "var(--c-orange)" } : undefined}>{c > 99 ? "99+" : c}</span>}
@@ -258,7 +292,8 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
         {hoja?.tipo === "vacuna" && <FormVacuna tarea={hoja.tarea} pendientes={vacunas} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "vacuna" })} />}
         {hoja?.tipo === "alimento" && modulo && <FormAlimento modulo={modulo} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "alimento" })} />}
         {hoja?.tipo === "tarea" && <FormTarea tarea={hoja.tarea} onCerrar={() => setHoja(null)} onListo={l => terminado(l, null)} />}
-        {hoja?.tipo === "avisos" && <Avisos activos={avisosActivos} onCambio={setAvisosActivos} onCerrar={() => setHoja(null)} />}
+        {charla && <Conversacion key={charla.canal} canal={charla.canal} etiqueta={charla.etiqueta} soloLectura={soloLectura} onCerrar={cerrarCharla} />}
+        {hoja?.tipo === "avisos" &&<Avisos activos={avisosActivos} onCambio={setAvisosActivos} onCerrar={() => setHoja(null)} />}
 
         {listo && (
           <Hoja titulo="" onCerrar={() => setListo(null)} pie={
@@ -349,7 +384,7 @@ function Avisos({ activos, onCambio, onCerrar }: { activos: boolean; onCambio: (
       <div className="kpc-listo" style={{ paddingTop: 12 }}>
         <Trazo color={activos ? "var(--c-green)" : "var(--c-text)"} figura="campana" />
         <h3>{activos ? "Avisos activados" : "Avisos en el celular"}</h3>
-        <p style={{ margin: 0, fontSize: 14, color: "var(--c-text2)", maxWidth: 380 }}>Cada mañana a las 6 te llega la orden de trabajo del día: lo atrasado y lo que hay para hoy en tus módulos.</p>
+        <p style={{ margin: 0, fontSize: 14, color: "var(--c-text2)", maxWidth: 380 }}>Cada mañana a las 6 te llega la orden de trabajo del día (lo atrasado y lo que hay para hoy en tus módulos), y los mensajes nuevos del chat.</p>
       </div>
       {!soporta && !esIOS && <div className="kpc-nota">Este navegador no permite avisos. Usá Chrome en Android.</div>}
       {esIOS && !instalada && <div className="kpc-nota">En iPhone, primero agregá la app a la pantalla de inicio (Safari → Compartir → Agregar a inicio) y abrila desde el ícono. Ahí aparece la opción de activar los avisos.</div>}

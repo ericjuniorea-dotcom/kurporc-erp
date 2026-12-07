@@ -18,7 +18,7 @@ export function leer<T>(k: string, d: T): T { try { const v = localStorage.getIt
 export function guardar(k: string, v: unknown) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sin espacio o sin almacenamiento */ } }
 export const hoyISO = (offset = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Asuncion" }).format(new Date(Date.now() + offset * 86_400_000));
 
-function nuevaClave(): string {
+export function nuevaClave(): string {
   const c = globalThis.crypto as Crypto & { randomUUID?: () => string };
   if (typeof c.randomUUID === "function") return c.randomUUID();
   const b = new Uint8Array(16); c.getRandomValues(b); b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
