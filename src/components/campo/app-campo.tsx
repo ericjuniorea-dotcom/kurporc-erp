@@ -10,7 +10,7 @@ import Link from "next/link";
 import {
   IconChecklist, IconCirclePlus, IconClock, IconChevronRight, IconFlame, IconDna2, IconVaccine, IconBowl,
   IconCheck, IconBell, IconBellRinging, IconDownload, IconWifiOff, IconCloudUpload, IconAlertCircle, IconRefresh, IconMessageCircle, IconMicrophone,
-  IconMenu2, IconWorld, IconUser, IconLogout,
+  IconMenu2, IconWorld, IconLogout, IconDots, IconShare2, IconSquarePlus, IconApps,
 } from "@tabler/icons-react";
 import { signOut } from "@/lib/auth/sesion-cliente";
 import { Conversacion, ListaChat, type CanalResumen } from "./chat";
@@ -320,11 +320,6 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
                 <span className="kpc-fila-cuerpo"><span className="kpc-fila-titulo" style={{ display: "block" }}>Ir a KurPorc web</span><span className="kpc-fila-sub">Todos los módulos, informes y configuración</span></span>
                 <IconChevronRight size={17} className="kpc-chev" />
               </a>
-              <a href="/cuenta/mis-datos?next=/campo" className="kpc-fila" style={{ ["--sep-izq" as string]: "62px", ["--i" as string]: 1 } as React.CSSProperties}>
-                <span className="kpc-tile"><IconUser size={18} stroke={1.5} /></span>
-                <span className="kpc-fila-cuerpo"><span className="kpc-fila-titulo" style={{ display: "block" }}>Mis datos</span><span className="kpc-fila-sub">{nombre}</span></span>
-                <IconChevronRight size={17} className="kpc-chev" />
-              </a>
               <button type="button" className="kpc-fila" onClick={() => setHoja({ tipo: "avisos" })} style={{ ["--sep-izq" as string]: "62px", ["--i" as string]: 2 } as React.CSSProperties}>
                 <span className="kpc-tile">{avisosActivos ? <IconBellRinging size={18} stroke={1.5} /> : <IconBell size={18} stroke={1.5} />}</span>
                 <span className="kpc-fila-cuerpo"><span className="kpc-fila-titulo" style={{ display: "block" }}>Avisos</span><span className="kpc-fila-sub">{avisosActivos ? "Activados en este celular" : "Orden de trabajo y chat en el celular"}</span></span>
@@ -393,6 +388,7 @@ function Opcion({ Icono, titulo, sub, fin, onClick, i = 0 }: { Icono: typeof Ico
 // ─── Instalar en el celular ──────────────────────────────────────────────────
 function Instalar({ prompt, onUsado }: { prompt: { prompt: () => Promise<void> } | null; onUsado: () => void }) {
   const [entorno, setEntorno] = useState<{ ios: boolean; instalada: boolean } | null>(null);
+  const [pasos, setPasos] = useState(false);
   useEffect(() => {
     setEntorno({
       ios: /iPhone|iPad|iPod/.test(navigator.userAgent),
@@ -400,24 +396,40 @@ function Instalar({ prompt, onUsado }: { prompt: { prompt: () => Promise<void> }
     });
   }, []);
   if (!entorno) return null;
-  const pasos = entorno.instalada ? "Ya está instalada: la abrís desde el ícono KurPorc de la pantalla de inicio."
-    : prompt ? "Queda como una app más en la pantalla de inicio, sin pasar por la tienda."
-    : entorno.ios ? "En Safari: tocá Compartir (el cuadrado con la flecha hacia arriba) → «Agregar a inicio» → Agregar."
-    : "En Chrome: tocá los tres puntitos de arriba a la derecha → «Instalar app» o «Agregar a la pantalla principal».";
-  return (
-    <Seccion titulo="Instalar en el celular" pie={pasos}>
-      {prompt && !entorno.instalada ? (
-        <button type="button" className="kpc-fila" onClick={() => { void prompt.prompt(); onUsado(); }} style={{ ["--sep-izq" as string]: "62px" } as React.CSSProperties}>
-          <span className="kpc-tile"><IconDownload size={18} stroke={1.5} /></span>
-          <span className="kpc-fila-cuerpo kpc-fila-titulo">Instalar KurPorc Campo</span>
-          <IconChevronRight size={17} className="kpc-chev" />
-        </button>
-      ) : (
+  if (entorno.instalada) {
+    return (
+      <Seccion titulo="Instalar en el celular" pie="Ya está instalada: la abrís desde el ícono KurPorc de la pantalla de inicio.">
         <div className="kpc-fila" style={{ ["--sep-izq" as string]: "62px" } as React.CSSProperties}>
-          <span className="kpc-tile">{entorno.instalada ? <IconCheck size={18} stroke={1.8} /> : <IconDownload size={18} stroke={1.5} />}</span>
-          <span className="kpc-fila-cuerpo kpc-fila-titulo">{entorno.instalada ? "Instalada" : "Agregar a la pantalla de inicio"}</span>
+          <span className="kpc-tile"><IconCheck size={18} stroke={1.8} /></span><span className="kpc-fila-cuerpo kpc-fila-titulo">Instalada</span>
         </div>
-      )}
+      </Seccion>
+    );
+  }
+  // Android con Chrome: instala con un toque. iPhone: Apple no deja instalar con un botón, se hace desde Safari (pasos).
+  const lista: { Icono: typeof IconDots; texto: React.ReactNode }[] = entorno.ios ? [
+    { Icono: IconDots, texto: <>Abajo a la derecha, tocá <strong>los tres puntitos (•••)</strong>. En iPhone más viejos, el botón <strong>Compartir</strong> (cuadrado con flecha hacia arriba).</> },
+    { Icono: IconShare2, texto: <>Tocá <strong>Compartir</strong>.</> },
+    { Icono: IconSquarePlus, texto: <>Bajá un poco y tocá <strong>«Agregar a inicio»</strong> (si no aparece, tocá «Ver más»).</> },
+    { Icono: IconApps, texto: <>Tocá <strong>Agregar</strong>. Listo: aparece el ícono <strong>KurPorc</strong> en la pantalla de inicio y desde ahí se abre como app (también los avisos).</> },
+  ] : [
+    { Icono: IconDots, texto: <>Arriba a la derecha de Chrome, tocá <strong>los tres puntitos (⋮)</strong>.</> },
+    { Icono: IconSquarePlus, texto: <>Tocá <strong>«Instalar app»</strong> o <strong>«Agregar a la pantalla principal»</strong>.</> },
+    { Icono: IconApps, texto: <>Confirmá con <strong>Instalar</strong>. Aparece el ícono <strong>KurPorc</strong> entre tus apps.</> },
+  ];
+  return (
+    <Seccion titulo="Instalar en el celular" pie={entorno.ios && !pasos ? "En iPhone Apple no permite instalar con un botón: se hace en 4 toques desde Safari." : undefined}>
+      <button type="button" className="kpc-fila" aria-expanded={pasos} onClick={() => { if (prompt && !entorno.ios) { void prompt.prompt(); onUsado(); } else setPasos(p => !p); }} style={{ ["--sep-izq" as string]: "62px" } as React.CSSProperties}>
+        <span className="kpc-tile"><IconDownload size={18} stroke={1.5} /></span>
+        <span className="kpc-fila-cuerpo"><span className="kpc-fila-titulo" style={{ display: "block" }}>{prompt && !entorno.ios ? "Instalar KurPorc Campo" : "Agregar a la pantalla de inicio"}</span><span className="kpc-fila-sub">{prompt && !entorno.ios ? "Un toque y queda como app" : pasos ? "Seguí estos pasos" : "Tocá para ver cómo"}</span></span>
+        <IconChevronRight size={17} className="kpc-chev" style={{ transform: pasos ? "rotate(90deg)" : undefined }} />
+      </button>
+      {pasos && lista.map((p, i) => (
+        <div key={i} className="kpc-fila" style={{ ["--sep-izq" as string]: "62px", ["--i" as string]: i, alignItems: "flex-start" } as React.CSSProperties}>
+          <span className="kpc-tile" style={{ fontSize: 13, fontWeight: 600 }}>{i + 1}</span>
+          <span className="kpc-fila-cuerpo" style={{ fontSize: 14, lineHeight: 1.4, paddingTop: 6 }}>{p.texto}</span>
+          <p.Icono size={20} stroke={1.4} style={{ color: "var(--c-text2)", flexShrink: 0, marginTop: 7 }} aria-hidden />
+        </div>
+      ))}
     </Seccion>
   );
 }

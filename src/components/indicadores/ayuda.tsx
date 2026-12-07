@@ -72,8 +72,10 @@ export function AyudaIndicador({ clave, info, children, icono = true, bloque = f
 /** Nota al pie «Cómo se calcula» con la fórmula de cada indicador de la pantalla (siempre visible). */
 export function ComoSeCalcula({ claves, titulo = "Cómo se calcula cada indicador" }: { claves: ClaveIndicador[]; titulo?: string }) {
   return (
-    <section aria-label={titulo} style={{ fontSize: 11.5, color: "var(--text-muted)", borderTop: "0.5px solid var(--border-default)", paddingTop: 8 }}>
-      <h4 style={{ margin: 0, fontSize: 11.5, color: "var(--text-secondary)", fontWeight: 500 }}>{titulo}</h4>
+    <details aria-label={titulo} className="kp-como-details" style={{ fontSize: 11.5, color: "var(--text-muted)", borderTop: "0.5px solid var(--border-default)", paddingTop: 8 }}>
+      <summary style={{ cursor: "pointer", fontSize: 11.5, color: "var(--text-secondary)", fontWeight: 500, listStyle: "none", display: "flex", alignItems: "center", gap: 6, padding: "2px 0" }}>
+        <span className="kp-como-flecha" aria-hidden>›</span>{titulo} <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>· {claves.length}</span>
+      </summary>
       <dl className="kp-como-se-calcula" style={{ margin: "8px 0 0", display: "grid", gridTemplateColumns: "minmax(140px, 220px) 1fr", gap: "4px 12px" }}>
         {claves.map(c => (
           <div key={c} style={{ display: "contents" }}>
@@ -82,6 +84,6 @@ export function ComoSeCalcula({ claves, titulo = "Cómo se calcula cada indicado
           </div>
         ))}
       </dl>
-    </section>
+    </details>
   );
 }

@@ -4094,3 +4094,15 @@ model ChatLeido {
   @@id([organizacionId, usuarioId, canal])
   @@map("chat_leido")
 }
+
+// Dashboard personalizable: los KPI y bloques que eligió cada persona (sin fila = lo que elige la mayoría)
+model TableroPreferencia {
+  usuarioId      String   @map("usuario_id")
+  organizacionId String   @map("organizacion_id")
+  kpis           String[] @default([])
+  bloques        String[] @default([])
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@id([usuarioId, organizacionId])
+  @@map("tablero_preferencia")
+}

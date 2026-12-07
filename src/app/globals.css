@@ -456,7 +456,8 @@
     cursor: pointer;
     flex-shrink: 0;
   }
-  .sidebar-nav { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+  .sidebar-nav { flex: none !important; overflow: visible !important; }
+  .sidebar.sidebar-open { overflow-y: auto !important; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; padding-bottom: calc(env(safe-area-inset-bottom) + 96px); }
 
   .sidebar-overlay {
     display: block;
@@ -655,3 +656,11 @@
 /* Mapa de servicios: franja de 16 semanas (dos filas de 8 en el celular) */
 .kp-franja { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 3px; }
 @media (max-width: 640px) { .kp-franja { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+
+/* Dashboard · Mis indicadores: recuadros chicos, 2 por fila en el celular */
+.kp-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; }
+@media (max-width: 480px) { .kp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } }
+/* «Cómo se calcula cada indicador»: desplegable */
+.kp-como-details > summary::-webkit-details-marker { display: none; }
+.kp-como-flecha { display: inline-block; font-size: 15px; line-height: 1; transition: transform 0.2s; }
+.kp-como-details[open] .kp-como-flecha { transform: rotate(90deg); }

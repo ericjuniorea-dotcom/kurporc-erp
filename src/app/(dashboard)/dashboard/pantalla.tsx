@@ -2,13 +2,17 @@
 // Dashboard · «¿Cómo amaneció la granja?». Primero lo que necesita acción, después cuántos animales hay en cada fase
 // y dónde se pierden, y todos los indicadores contra la meta (12 meses + últimos 3). El detalle se investiga en
 // el Análisis de cada módulo. Fórmulas y textos: src/lib/indicadores/catalogo.ts.
-import { useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   IconLayoutDashboard, IconRefresh, IconAlertTriangle, IconAlertCircle, IconInfoCircle, IconCircleCheck,
   IconChevronRight, IconArrowUpRight, IconArrowDownRight, IconMinus, IconArrowRight, IconLoader2,
+  IconAdjustmentsHorizontal, IconX, IconPlus, IconCheck, IconChevronDown,
 } from "@tabler/icons-react";
+import { guardarTablero, restablecerTablero } from "@/app/acciones/tablero";
+import { BLOQUES, KPIS_ELEGIBLES, type Bloque, type KpiTablero } from "@/lib/indicadores/tablero-opciones";
+import type { PreferenciaTablero } from "@/lib/indicadores/tablero-preferencias";
 import { Topbar } from "@/components/layout/topbar";
 import { AyudaIndicador, ComoSeCalcula } from "@/components/indicadores/ayuda";
 import { INDICADORES, formatear, type ClaveIndicador, type Estado, type GrupoIndicador } from "@/lib/indicadores/catalogo";
@@ -47,9 +51,28 @@ const fmt = (c: ClaveIndicador, v: number | null) => formatear(v, INDICADORES[c]
 const simbolo = (c: ClaveIndicador) => ("sentido" in INDICADORES[c] && INDICADORES[c].sentido === "menor" ? "≤" : "≥");
 const distancia = (d: number | null) => d == null ? "—" : `${d > 0 ? "+" : ""}${Math.round(d * 100)}%`;
 
-export default function DashboardPage({ datos }: { datos: TableroGranja }) {
+export default function DashboardPage({ datos, preferencia, soloLectura }: { datos: TableroGranja; preferencia: PreferenciaTablero; soloLectura: boolean }) {
   const router = useRouter();
   const [actualizando, iniciar] = useTransition();
+  const [editando, setEditando] = useState(false);
+  const [kpis, setKpis] = useState<KpiTablero[]>(preferencia.kpis);
+  const [bloques, setBloques] = useState<Bloque[]>(preferencia.bloques);
+  const [guardando, setGuardando] = useState(false);
+  useEffect(() => { if (!editando) { setKpis(preferencia.kpis); setBloques(preferencia.bloques); } }, [preferencia, editando]);
+  const ve = (b: Bloque) => bloques.includes(b);
+  async function guardar() {
+    setGuardando(true);
+    const r = await guardarTablero({ kpis, bloques });
+    setGuardando(false);
+    if ("error" in r && r.error) { window.alert(r.error); return; }
+    setEditando(false); router.refresh();
+  }
+  async function restablecer() {
+    setGuardando(true);
+    await restablecerTablero();
+    setKpis(preferencia.porDefecto.kpis); setBloques(preferencia.porDefecto.bloques);
+    setGuardando(false); setEditando(false); router.refresh();
+  }
   const t = datos;
   const hora = new Intl.DateTimeFormat("es-PY", { timeZone: "America/Asuncion", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(t.generado));
 
@@ -57,9 +80,16 @@ export default function DashboardPage({ datos }: { datos: TableroGranja }) {
     <>
       <Topbar title="Dashboard" icon={IconLayoutDashboard} iconColor="var(--accent)"
         actions={
+          <>
+          {!soloLectura && (
+            <button className="btn" onClick={() => setEditando(e => !e)} aria-pressed={editando} title="Elegir qué indicadores y bloques ver">
+              <IconAdjustmentsHorizontal size={13} aria-hidden /> Personalizar
+            </button>
+          )}
           <button className="btn" onClick={() => iniciar(() => router.refresh())} disabled={actualizando} title="Actualizar">
             {actualizando ? <IconLoader2 size={13} className="animate-spin" aria-hidden /> : <IconRefresh size={13} aria-hidden />} Actualizar
           </button>
+          </>
         } />
 
       <div style={{ padding: "16px 20px 28px", display: "flex", flexDirection: "column", gap: 16, maxWidth: 1280 }}>
@@ -68,11 +98,17 @@ export default function DashboardPage({ datos }: { datos: TableroGranja }) {
           <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>Últimos 12 meses y últimos 3 · semáforo contra tus metas · actualizado {hora}</span>
         </div>
 
-        <Avisos t={t} />
-        <Flujo t={t} />
-        <DondeSePierden t={t} />
-        <TablaIndicadores t={t} />
-        <EventosYActividad t={t} />
+        {editando && (
+          <Personalizar kpis={kpis} bloques={bloques} onKpis={setKpis} onBloques={setBloques} porDefecto={preferencia.porDefecto} propia={preferencia.propia}
+            guardando={guardando} onGuardar={() => void guardar()} onCancelar={() => setEditando(false)} onRestablecer={() => void restablecer()} />
+        )}
+        {ve("avisos") && <Avisos t={t} />}
+        {ve("kpis") && <MisIndicadores t={t} kpis={kpis} editando={editando} onQuitar={k => setKpis(xs => xs.filter(x => x !== k))} onAgregar={() => document.getElementById("elegir-kpis")?.scrollIntoView({ behavior: "smooth", block: "center" })} />}
+        {ve("flujo") && <Flujo t={t} />}
+        {ve("perdidas") && <DondeSePierden t={t} />}
+        {ve("eventos") && <EventosYActividad t={t} />}
+        {ve("tabla") && <TablaIndicadores t={t} />}
+        {!bloques.length && <div className="kp-alert" style={{ fontSize: 13 }}>No elegiste ningún bloque. Tocá «Personalizar» para elegir qué ver.</div>}
 
         <ComoSeCalcula claves={[
           ...t.indicadores.map(f => f.clave),
@@ -96,18 +132,22 @@ function Avisos({ t }: { t: TableroGranja }) {
   );
   const icono = { critico: IconAlertTriangle, atencion: IconAlertCircle, info: IconInfoCircle };
   const color = { critico: "var(--danger)", atencion: "var(--warning)", info: "var(--info)" };
+  const n = { critico: 0, atencion: 0, info: 0 };
+  for (const a of t.avisos) n[a.nivel]++;
+  const resumen = ([["critico", "fuera de meta"], ["atencion", "en atención"], ["info", "para tener en cuenta"]] as const).filter(([k]) => n[k] > 0);
   return (
-    <section style={{ ...tarjeta, overflow: "hidden" }} aria-labelledby="avisos-t">
-      <div style={{ padding: "10px 14px", borderBottom: "0.5px solid var(--border-default)", display: "flex", gap: 8, alignItems: "center" }}>
-        <h3 id="avisos-t" style={{ ...rotulo, margin: 0, color: "var(--text-secondary)" }}>Hoy prestá atención a</h3>
-      </div>
-      <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+    <Desplegable id="avisos" titulo="Hoy prestá atención a" resumen={
+      <span style={{ display: "inline-flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+        {resumen.map(([k, txt]) => { const I = icono[k]; return <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12, color: "var(--text-secondary)", textTransform: "none", letterSpacing: 0, fontWeight: 400 }}><I size={13} style={{ color: color[k] }} aria-hidden /><strong style={{ ...num, color: "var(--text-primary)", fontWeight: 600 }}>{n[k]}</strong> {txt}</span>; })}
+      </span>
+    }>
+      <ul style={{ listStyle: "none", margin: 0, padding: 0, borderTop: "0.5px solid var(--border-default)" }}>
         {t.avisos.map((a, i) => {
           const I = icono[a.nivel];
           return (
             <li key={i} style={{ borderTop: i ? "0.5px solid var(--border-default)" : "none" }}>
-              <Link href={a.href} className="kp-fila-link" style={{ display: "flex", gap: 10, alignItems: "center", padding: "9px 14px", textDecoration: "none", color: "var(--text-primary)", fontSize: 13 }}>
-                <I size={16} style={{ color: color[a.nivel], flexShrink: 0 }} aria-label={a.nivel === "critico" ? "Fuera de meta" : a.nivel === "atencion" ? "Atención" : "Aviso"} />
+              <Link href={a.href} className="kp-fila-link" style={{ display: "flex", gap: 10, alignItems: "center", padding: "7px 14px", textDecoration: "none", color: "var(--text-primary)", fontSize: 12.5, lineHeight: 1.35 }}>
+                <I size={15} style={{ color: color[a.nivel], flexShrink: 0 }} aria-label={a.nivel === "critico" ? "Fuera de meta" : a.nivel === "atencion" ? "Atención" : "Aviso"} />
                 <span style={{ flex: 1, minWidth: 0 }}>{a.texto}</span>
                 <span style={{ fontSize: 11.5, color: "var(--text-muted)", whiteSpace: "nowrap", display: "inline-flex", alignItems: "center" }}>
                   {a.clave ? "Investigar" : "Ver"} <IconChevronRight size={13} aria-hidden />
@@ -117,6 +157,26 @@ function Avisos({ t }: { t: TableroGranja }) {
           );
         })}
       </ul>
+    </Desplegable>
+  );
+}
+
+/** Recuadro que se abre y se cierra tocando el título; recuerda en este navegador si quedó abierto. */
+function Desplegable({ id, titulo, resumen, inicial = false, children }: { id: string; titulo: string; resumen?: React.ReactNode; inicial?: boolean; children: React.ReactNode }) {
+  const [abierto, setAbierto] = useState(inicial);
+  useEffect(() => { try { const v = localStorage.getItem(`kp-tablero-${id}`); if (v) setAbierto(v === "1"); } catch { /* sin almacenamiento */ } }, [id]);
+  const cambiar = () => setAbierto(a => { try { localStorage.setItem(`kp-tablero-${id}`, a ? "0" : "1"); } catch { /* sin almacenamiento */ } return !a; });
+  return (
+    <section style={{ ...tarjeta, overflow: "hidden" }}>
+      <button type="button" onClick={cambiar} aria-expanded={abierto} className="kp-fila-link"
+        style={{ width: "100%", display: "flex", gap: 10, alignItems: "center", justifyContent: "space-between", padding: "10px 14px", background: "none", border: 0, cursor: "pointer", textAlign: "left", color: "inherit", flexWrap: "wrap" }}>
+        <span style={{ ...rotulo, color: "var(--text-secondary)" }}>{titulo}</span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 8, marginLeft: "auto" }}>
+          {resumen}
+          <IconChevronDown size={16} aria-hidden style={{ color: "var(--text-muted)", transition: "transform 0.2s", transform: abierto ? "rotate(180deg)" : "none", flexShrink: 0 }} />
+        </span>
+      </button>
+      {abierto && children}
     </section>
   );
 }
@@ -219,13 +279,10 @@ function DondeSePierden({ t }: { t: TableroGranja }) {
 /* ── 4. Todos los indicadores vs meta ──────────────────────── */
 function TablaIndicadores({ t }: { t: TableroGranja }) {
   const grupos: GrupoIndicador[] = ["Reproducción", "Maternidad", "Iniciación", "Engorde", "General"];
+  const fuera = t.indicadores.filter(f => f.estado === "FUERA").length, enMeta = t.indicadores.filter(f => f.estado === "EN_META").length;
   return (
-    <section style={{ ...tarjeta, overflow: "hidden" }} aria-labelledby="ind-t">
-      <div style={{ padding: "10px 14px", borderBottom: "0.5px solid var(--border-default)", display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", alignItems: "baseline" }}>
-        <h3 id="ind-t" style={{ ...rotulo, margin: 0, color: "var(--text-secondary)" }}>Todos los indicadores vs meta</h3>
-        <span style={{ fontSize: 11, color: "var(--text-muted)" }}>Pasá el mouse por un indicador para ver cómo se calcula · «Analizar» abre el módulo</span>
-      </div>
-      <div style={{ overflowX: "auto" }}>
+    <Desplegable id="tabla" titulo="Todos los indicadores vs meta" resumen={<span style={{ fontSize: 12, color: "var(--text-secondary)" }}>{enMeta} en meta · {fuera} fuera</span>}>
+      <div style={{ overflowX: "auto", borderTop: "0.5px solid var(--border-default)" }}>
         <table className="kp-table" style={{ minWidth: 680 }}>
           <thead><tr>
             <th>Indicador</th><th style={{ textAlign: "right" }}>12 meses</th><th style={{ textAlign: "right" }}>Últimos 3 meses</th>
@@ -253,7 +310,7 @@ function TablaIndicadores({ t }: { t: TableroGranja }) {
           })}
         </table>
       </div>
-    </section>
+    </Desplegable>
   );
 }
 
@@ -293,5 +350,103 @@ function EventosYActividad({ t }: { t: TableroGranja }) {
         </div>
       </section>
     </div>
+  );
+}
+
+/* ── Mis indicadores (los KPI que eligió la persona) ────────── */
+function MisIndicadores({ t, kpis, editando, onQuitar, onAgregar }: { t: TableroGranja; kpis: KpiTablero[]; editando: boolean; onQuitar: (k: KpiTablero) => void; onAgregar: () => void }) {
+  const filas = kpis.map(k => t.indicadores.find(f => f.clave === k)).filter((f): f is FilaIndicador => !!f);
+  return (
+    <section aria-labelledby="kpis-t" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <h3 id="kpis-t" style={{ ...rotulo, margin: 0 }}>Mis indicadores</h3>
+      <div className="kp-kpis">
+        {filas.map(f => {
+          const i = INDICADORES[f.clave];
+          return (
+            <div key={f.clave} style={{ ...tarjeta, borderTop: `2px solid ${ESTADO[f.estado].color}`, padding: "10px 12px", display: "flex", flexDirection: "column", gap: 3, position: "relative", minWidth: 0 }}>
+              <AyudaIndicador clave={f.clave}><span style={{ fontSize: 11.5, color: "var(--text-secondary)", paddingRight: editando ? 22 : 0 }}>{i.nombre}</span></AyudaIndicador>
+              <span style={{ ...num, fontSize: 22, fontWeight: 600, color: "var(--text-primary)", lineHeight: 1.15 }}>{fmt(f.clave, f.anual)}</span>
+              <span style={{ ...num, fontSize: 11, color: "var(--text-muted)" }}>3 meses {fmt(f.clave, f.reciente)} <Tendencia f={f} /></span>
+              <span style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 2 }}>
+                <span style={{ ...num, fontSize: 11, color: "var(--text-muted)" }}>meta {simbolo(f.clave)} {fmt(f.clave, f.meta)}</span>
+                <Chip estado={f.estado} />
+              </span>
+              {editando && (
+                <button type="button" onClick={() => onQuitar(f.clave as KpiTablero)} aria-label={`Quitar ${i.nombre}`} title="Quitar"
+                  style={{ position: "absolute", top: 6, right: 6, width: 24, height: 24, borderRadius: 99, border: "0.5px solid var(--border-default)", background: "var(--bg-elevated)", color: "var(--text-secondary)", display: "inline-flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
+                  <IconX size={13} />
+                </button>
+              )}
+            </div>
+          );
+        })}
+        {editando && (
+          <button type="button" onClick={onAgregar} style={{ ...tarjeta, borderStyle: "dashed", background: "transparent", padding: 12, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4, color: "var(--text-secondary)", cursor: "pointer", fontSize: 12.5, minHeight: 96 }}>
+            <IconPlus size={18} aria-hidden /> Agregar indicador
+          </button>
+        )}
+        {!filas.length && !editando && <div style={{ ...tarjeta, padding: 12, fontSize: 12.5, color: "var(--text-muted)" }}>No elegiste indicadores. Tocá «Personalizar».</div>}
+      </div>
+    </section>
+  );
+}
+
+/* ── Personalizar: qué bloques y qué KPI ver ────────────────── */
+function Personalizar({ kpis, bloques, onKpis, onBloques, porDefecto, propia, guardando, onGuardar, onCancelar, onRestablecer }: {
+  kpis: KpiTablero[]; bloques: Bloque[]; onKpis: (k: KpiTablero[]) => void; onBloques: (b: Bloque[]) => void;
+  porDefecto: PreferenciaTablero["porDefecto"]; propia: boolean; guardando: boolean; onGuardar: () => void; onCancelar: () => void; onRestablecer: () => void;
+}) {
+  const grupos: GrupoIndicador[] = ["Reproducción", "Maternidad", "Iniciación", "Engorde", "General"];
+  const chip = (activo: boolean): React.CSSProperties => ({
+    display: "inline-flex", alignItems: "center", gap: 5, padding: "5px 10px", borderRadius: 99, fontSize: 12.5, cursor: "pointer",
+    border: `0.5px solid ${activo ? "var(--text-primary)" : "var(--border-default)"}`, background: activo ? "var(--bg-elevated)" : "transparent",
+    color: activo ? "var(--text-primary)" : "var(--text-secondary)", fontWeight: activo ? 500 : 400,
+  });
+  const alternar = <T,>(xs: T[], x: T) => (xs.includes(x) ? xs.filter(y => y !== x) : [...xs, x]);
+  return (
+    <section style={{ ...tarjeta, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 14 }} aria-label="Personalizar el dashboard">
+      <div>
+        <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: "var(--text-primary)" }}>Personalizar mi dashboard</h3>
+        <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--text-muted)" }}>
+          Tocá para poner o sacar. Lo que elijas lo ves solo vos. {propia ? "" : porDefecto.personas >= 5 ? `Ahora ves lo que elige la mayoría de los usuarios (${porDefecto.personas}).` : "Ahora ves la selección inicial de KurPorc."}
+        </p>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <span style={rotulo}>Bloques</span>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+          {BLOQUES.map(b => { const a = bloques.includes(b.clave); return (
+            <button key={b.clave} type="button" style={chip(a)} aria-pressed={a} title={b.detalle} onClick={() => onBloques(BLOQUES.map(x => x.clave).filter(x => x === b.clave ? !a : bloques.includes(x)))}>
+              {a ? <IconCheck size={13} aria-hidden /> : <IconPlus size={13} aria-hidden />}{b.nombre}
+            </button>
+          ); })}
+        </div>
+      </div>
+      <div id="elegir-kpis" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <span style={rotulo}>Indicadores (KPI) · {kpis.length} elegidos</span>
+        {grupos.map(g => {
+          const xs = KPIS_ELEGIBLES.filter(k => INDICADORES[k].grupo === g);
+          if (!xs.length) return null;
+          return (
+            <div key={g} style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+              <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>{g}</span>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                {xs.map(k => { const a = kpis.includes(k); return (
+                  <button key={k} type="button" style={chip(a)} aria-pressed={a} onClick={() => onKpis(alternar(kpis, k))}>
+                    {a ? <IconCheck size={13} aria-hidden /> : <IconPlus size={13} aria-hidden />}{INDICADORES[k].nombre}
+                    {porDefecto.kpis.includes(k) && <span style={{ fontSize: 10, color: "var(--text-muted)" }} title="Lo elige la mayoría">★</span>}
+                  </button>
+                ); })}
+              </div>
+            </div>
+          );
+        })}
+        <span style={{ fontSize: 11, color: "var(--text-muted)" }}>★ = lo elige la mayoría de los usuarios de KurPorc. Se muestran en el orden en que los elegís.</span>
+      </div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <button type="button" className="btn btn-primary" disabled={guardando} onClick={onGuardar}>{guardando ? "Guardando…" : "Guardar"}</button>
+        <button type="button" className="btn" disabled={guardando} onClick={onCancelar}>Cancelar</button>
+        <button type="button" className="btn" disabled={guardando} onClick={onRestablecer} style={{ marginLeft: "auto" }}>Volver a lo que elige la mayoría</button>
+      </div>
+    </section>
   );
 }
