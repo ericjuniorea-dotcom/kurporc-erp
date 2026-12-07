@@ -12,15 +12,16 @@ import { normalizar } from "@/lib/campo/voz";
 
 export type Cerda = { id: string; caravana: string; estado?: string; donde?: string | null; partos?: number; servida?: boolean };
 export type Verraco = { id: string; codigo: string; genetica: string | null };
-export type DatosCampo = { cerdas: Cerda[]; verracos: Verraco[] };
+export type Camada = { id: string; sowId: string; caravana: string; lechones: number; nacidosVivos: number; dias: number; donde: string | null };
+export type DatosCampo = { cerdas: Cerda[]; verracos: Verraco[]; camadas?: Camada[] };
 export type Listo = Respuesta & { pendiente?: boolean };
-type Base = { onCerrar: () => void; onListo: (l: Listo) => void };
+export type Base = { onCerrar: () => void; onListo: (l: Listo) => void };
 
 export const ContextoDatos = createContext<DatosCampo>({ cerdas: [], verracos: [] });
 const fechaTxt = (iso: string) => iso.split("-").reverse().join("/");
 
 /** Guarda la carga y arma lo que muestra la pantalla de «Guardado». Si el servidor la rechaza, devuelve el motivo. */
-async function guardarCarga(tipo: TipoCarga, datos: unknown, titulo: string, tareaId?: string): Promise<Listo | string> {
+export async function guardarCarga(tipo: TipoCarga, datos: unknown, titulo: string, tareaId?: string): Promise<Listo | string> {
   const r = await cargar(tipo, datos, titulo, tareaId);
   if (r.estado === "error") return r.error;
   if (r.estado === "pendiente") return { titulo, codigo: null, pendiente: true, mensaje: "Sin señal: quedó guardado en el celular y se envía solo cuando vuelva la conexión." };
@@ -60,7 +61,7 @@ export function Seccion({ titulo, pie, sinGrupo, children }: { titulo?: string; 
   );
 }
 
-function Segmentado<T extends string>({ valor, onCambio, opciones }: { valor: T; onCambio: (v: T) => void; opciones: [T, string][] }) {
+export function Segmentado<T extends string>({ valor, onCambio, opciones }: { valor: T; onCambio: (v: T) => void; opciones: [T, string][] }) {
   return (
     <div className="kpc-seg" role="group">
       {opciones.map(([v, t]) => <button key={v} type="button" aria-pressed={valor === v} onClick={() => onCambio(v)}>{t}</button>)}
@@ -68,7 +69,7 @@ function Segmentado<T extends string>({ valor, onCambio, opciones }: { valor: T;
   );
 }
 
-function Fecha({ valor, onCambio }: { valor: string; onCambio: (v: string) => void }) {
+export function Fecha({ valor, onCambio }: { valor: string; onCambio: (v: string) => void }) {
   const [otra, setOtra] = useState(valor !== hoyISO() && valor !== hoyISO(-1));
   const modo = otra ? "otra" : valor === hoyISO() ? "hoy" : "ayer";
   return (
@@ -83,7 +84,7 @@ function Fecha({ valor, onCambio }: { valor: string; onCambio: (v: string) => vo
   );
 }
 
-function Nota({ valor, onCambio }: { valor: string; onCambio: (v: string) => void }) {
+export function Nota({ valor, onCambio }: { valor: string; onCambio: (v: string) => void }) {
   return (
     <label className="kpc-campo" style={{ alignItems: "flex-start" }}>
       <textarea className="kpc-entrada" rows={2} maxLength={300} placeholder="Nota (opcional)" value={valor} onChange={e => onCambio(e.target.value)} />
@@ -91,13 +92,13 @@ function Nota({ valor, onCambio }: { valor: string; onCambio: (v: string) => voi
   );
 }
 
-const Falla = ({ texto }: { texto: string | null }) => (texto ? <div role="alert" className="kpc-error">{texto}</div> : null);
-const Guardar = ({ ocupado, texto, onClick }: { ocupado: boolean; texto: string; onClick: () => void }) => (
+export const Falla = ({ texto }: { texto: string | null }) => (texto ? <div role="alert" className="kpc-error">{texto}</div> : null);
+export const Guardar = ({ ocupado, texto, onClick }: { ocupado: boolean; texto: string; onClick: () => void }) => (
   <button type="button" className="kpc-btn" disabled={ocupado} onClick={onClick}>{ocupado ? "Guardando…" : texto}</button>
 );
 
 /** Buscar la cerda por la caravana en la lista guardada en el celular (anda sin señal): alcanza con los últimos números. */
-function ElegirCerda({ valor, onCambio }: { valor: Cerda | null; onCambio: (c: Cerda | null) => void }) {
+export function ElegirCerda({ valor, onCambio }: { valor: Cerda | null; onCambio: (c: Cerda | null) => void }) {
   const { cerdas } = useContext(ContextoDatos);
   const [q, setQ] = useState("");
   const lista = useMemo(() => {

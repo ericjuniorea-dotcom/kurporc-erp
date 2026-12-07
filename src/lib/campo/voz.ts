@@ -6,7 +6,7 @@ export type VerracoVoz = { id: string; codigo: string; genetica: string | null }
 export type VacunaVoz = { id: string; vacuna: string; a: string };
 
 export type Entendido = {
-  tipo: "celo" | "servicio" | "vacuna" | "alimento" | null;
+  tipo: "celo" | "servicio" | "vacuna" | "alimento" | "diagnostico" | "parto" | "muerte" | "destete" | null;
   cerda?: CerdaVoz;
   cerdaDicha?: string; // el número que dijo y no está en el plantel
   sugeridas?: CerdaVoz[]; // cerdas con un número parecido (le erró a un dígito)
@@ -17,6 +17,10 @@ export type Entendido = {
   kg?: number;
   vacuna?: VacunaVoz;
   textoBalanceado?: string;
+  resultado?: "Positivo" | "Negativo" | "Dudoso"; // diagnóstico
+  vivos?: number; muertos?: number; momificados?: number; // parto
+  cantidad?: number; causa?: string; // muerte de lechones
+  destetados?: number; // destete
 };
 
 export const normalizar = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9,.\s-]/g, " ").replace(/\s+/g, " ").trim();
@@ -102,6 +106,7 @@ export function sumar(antes: Entendido, ahora: Entendido): Entendido {
   if (ahora.fecha !== "hoy") r.fecha = ahora.fecha;
   if (ahora.kg) r.kg = ahora.kg;
   if (ahora.vacuna) r.vacuna = ahora.vacuna;
+  for (const k of ["resultado", "vivos", "muertos", "momificados", "cantidad", "causa", "destetados"] as const) if (ahora[k] !== undefined) (r as Record<string, unknown>)[k] = ahora[k];
   if (ahora.textoBalanceado) r.textoBalanceado = `${antes.textoBalanceado ?? ""} ${ahora.textoBalanceado}`.trim();
   return r;
 }
@@ -119,11 +124,36 @@ export function entender(dicho: string, ctx: { cerdas: CerdaVoz[]; verracos: Ver
 
   let tipo: Entendido["tipo"] = null;
   if (hay(/\bvacun/)) tipo = "vacuna";
+  else if (hay(/\bdestet/)) tipo = "destete";
+  else if (hay(/\bpari[oe]?\b|\bparto\b|\bparieron\b|\bnacieron\b|\bnacidos\b|\bvivos\b|\bmomia|\bmomific/)) tipo = "parto";
+  else if (hay(/\bmuri|\bmuert|\baplast/)) tipo = "muerte";
+  else if (hay(/\bdiagnost|\becograf|\bprenad|\bvacia\b|\bpositiv|\bnegativ|\bdudos/)) tipo = "diagnostico";
   else if (kg !== undefined || hay(/\baliment|\bbalancead|\bracion|\bcomida\b/)) tipo = "alimento";
   else if (hay(/\binsemin|\bservi|\bmonta|\bmonto\b|\bmonte\b|\bcubri|\bcubierta\b|\bdosis\b|\bsemen\b|\bpajuela/)) tipo = "servicio";
   else if (hay(/\bcelo\b|\bcalor\b|\balida\b|\brepit|\brepeti/)) tipo = "celo";
 
   const r: Entendido = { tipo, fecha };
+  // Cantidades que no son caravanas: se sacan del texto antes de buscar la cerda
+  let tc = t;
+  const cuenta = (re: RegExp) => { const m = t.match(re); if (!m) return undefined; tc = tc.replace(m[0], " "); return Number(m[1] ?? m[2]); };
+  if (kgM) tc = tc.replace(kgM[0], " ");
+  if (tipo === "diagnostico") r.resultado = hay(/\bnegativ|\bvacia\b|\bno (esta |quedo )?prenad/) ? "Negativo" : hay(/\bdudos|\bno se sabe|\bno estoy segur/) ? "Dudoso" : "Positivo";
+  if (tipo === "parto") {
+    r.vivos = cuenta(/(\d+)\s*(?:lechones\s*)?vivos|vivos\s*(\d+)/);
+    r.muertos = cuenta(/(\d+)\s*(?:nacidos\s*)?muertos?|muertos?\s*(\d+)/);
+    r.momificados = cuenta(/(\d+)\s*momi\w*|momi\w*\s*(\d+)/);
+    if (r.vivos === undefined) r.vivos = cuenta(/(\d+)\s*lechones|nacieron\s*(\d+)/);
+    if (kg !== undefined) r.kg = kg;
+  }
+  if (tipo === "muerte") {
+    r.cantidad = cuenta(/(\d+)\s*lechon\w*|murieron\s*(\d+)/) ?? (hay(/\bun lechon\b|\bmurio\b/) ? 1 : undefined);
+    r.causa = hay(/\baplast/) ? "CRUSHING" : hay(/\bdiarrea/) ? "DIARRHEA" : hay(/\bdebil|\bflac/) ? "WEAKNESS" : hay(/\bfrio\b|\bhipoterm|\benfri/) ? "HYPOTHERMIA"
+      : hay(/\bdesnutri|\bdeficien/) ? "DEFICIENT" : hay(/\benferm/) ? "DISEASE" : hay(/\bmalforma|\bcongenit|\bdefecto/) ? "CONGENITAL" : hay(/\baccident/) ? "ACCIDENT" : hay(/\belimin|\bsacrific/) ? "ELIMINATED" : undefined;
+  }
+  if (tipo === "destete") {
+    r.destetados = cuenta(/(\d+)\s*(?:lechones|destetados)/);
+    if (kg !== undefined) r.kg = kg;
+  }
   if (tipo === "alimento") {
     if (kg !== undefined) r.kg = kg;
     r.textoBalanceado = t;
@@ -150,10 +180,10 @@ export function entender(dicho: string, ctx: { cerdas: CerdaVoz[]; verracos: Ver
   if (tipo === "servicio") r.monta = hay(/\bmonta\b|\bmonto\b|\bmonte\b|\bnatural\b|\bcubri/);
 
   // Cerda: el número que sigue a "cerda", "chancha", "madre", "la", "caravana"; si no, cualquier número que sea una caravana
-  const numeros = [...t.matchAll(/\b(\d+)\b/g)].map(m => ({ n: m[1], i: m.index ?? 0 }));
+  const numeros = [...tc.matchAll(/\b(\d+)\b/g)].map(m => ({ n: m[1], i: m.index ?? 0 }));
   const delVerraco = vm ? (vm.index ?? 0) + vm[0].length : -1;
   const candidatos = numeros.filter(x => !(vm && x.i >= (vm.index ?? 0) && x.i < delVerraco) && !(kgM && x.n === kgM[1]));
-  const cm = t.match(/\b(?:cerda|chancha|madre|marrana|hembra|caravana|numero|nro|la)\s+(?:numero\s+|nro\s+)?([a-z]{0,3}\s?-?\d+)/);
+  const cm = tc.match(/\b(?:cerda|chancha|madre|marrana|hembra|caravana|numero|nro|la|de)\s+(?:numero\s+|nro\s+)?([a-z]{0,3}\s?-?\d+)/);
   const ordenados = cm ? [{ n: soloAlfanum(cm[1]), i: -1 }, ...candidatos] : candidatos;
   for (const { n } of ordenados) {
     const exactas = ctx.cerdas.filter(c => soloAlfanum(c.caravana) === n);
@@ -183,4 +213,8 @@ export const EJEMPLOS = [
   "Monta de la 318 con el 7, ayer",
   "250 kilos de balanceado de gestación",
   "Vacuna de parvovirus aplicada",
+  "Ecografía de la 1203, preñada",
+  "Parió la 245, 12 vivos y 1 muerto",
+  "Murió un lechón aplastado de la 318",
+  "Destete de la 245, 11 lechones, 68 kilos",
 ];

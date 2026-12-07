@@ -17,6 +17,10 @@ export default async function CampoPage() {
         vacuna: puede(permisos, "sanidad.aplicaciones.crear"),
         alimento: puede(permisos, "alimentacion.consumos.crear"),
         tarea: puede(permisos, "tareas.tareas.completar"),
+        diagnostico: puede(permisos, "gestacion.diagnosticos.crear"),
+        parto: puede(permisos, "maternidad.partos.crear"),
+        muerte: puede(permisos, "maternidad.lechones.crear"),
+        destete: puede(permisos, "maternidad.destetes.crear"),
       }}
       soloLectura={!!session?.modoPlataforma}
     />

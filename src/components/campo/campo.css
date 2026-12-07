@@ -224,3 +224,11 @@ select.kpc-entrada { appearance: none; -webkit-appearance: none; text-align-last
 .kpc-menu-btn { border: 0; background: none; padding: 6px 8px 6px 0; cursor: pointer; text-align: left; transition: transform 0.25s var(--c-ease); }
 .kpc-menu-btn:active { transform: scale(0.96); }
 .kpc-msj-autor span { font-weight: 400; color: var(--c-text3); }
+
+/* Contador: − número + (botones grandes para contar en el galpón) */
+.kpc-contador { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.kpc-contador button { width: 36px; height: 36px; border-radius: 99px; border: 1px solid var(--c-line-2); background: transparent; color: var(--c-text); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  transition: transform 0.2s var(--c-ease); }
+.kpc-contador button:active:not(:disabled) { transform: scale(0.9); }
+.kpc-contador button:disabled { opacity: 0.3; }
+.kpc-contador input { width: 46px; text-align: center; border: 0; outline: 0; background: transparent; font: inherit; font-size: 20px; font-weight: 600; color: var(--c-text); font-variant-numeric: tabular-nums; }

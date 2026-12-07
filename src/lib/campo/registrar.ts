@@ -10,6 +10,13 @@ import { createServiceEventForSow } from "@/lib/gestacion/create-service-event";
 import { aplicarVacuna } from "@/lib/sanidad/aplicar-vacuna";
 import { registrarConsumo } from "@/app/acciones/nutricion";
 import { codigoDe } from "@/lib/operaciones/servicio";
+import { NextRequest } from "next/server";
+import { idsCamadasAbiertas } from "@/lib/maternidad/camadas";
+// Partos, muertes, destetes y diagnósticos usan exactamente la misma lógica que la web (mismas reglas, tareas y avisos)
+import { POST as postParto } from "@/app/api/farrowing-events/route";
+import { POST as postMuerte } from "@/app/api/farrowing-events/[id]/deaths/route";
+import { POST as postDestete } from "@/app/api/farrowing-events/[id]/weaning/route";
+import { POST as postDiagnostico } from "@/app/api/gestacion/diagnostico-prenez/route";
 
 export type Respuesta = { titulo: string; codigo: string | null; mensaje?: string; avisos?: string[]; siguiente?: { etiqueta: string; cerda: { id: string; caravana: string } } };
 export class FallaCampo extends Error { constructor(m: string, public status = 400) { super(m); } }
@@ -34,6 +41,20 @@ export const ESQUEMAS = {
   vacuna: z.object({ eventoId: z.string().min(1).max(40), dosis: z.number().positive().max(100_000), loteId: z.string().max(40).optional(), fecha: FECHA, nota: z.string().max(300).optional() }),
   alimento: z.object({ feedTypeId: z.string().min(1).max(40), farrowingId: z.string().max(40).nullable().optional(), kg: z.number().positive().max(100_000), fecha: FECHA, nombre: z.string().max(120).optional() }),
   tarea: z.object({ tareaId: z.string().min(1).max(40), titulo: z.string().max(300).optional() }),
+  diagnostico: z.object({ sowId: z.string().min(1).max(40), fecha: FECHA, resultado: z.enum(["Positivo", "Negativo", "Dudoso"]), metodo: z.enum(["Ecografía", "Visual"]).default("Ecografía"), nota: z.string().max(300).optional() }),
+  parto: z.object({
+    sowId: z.string().min(1).max(40), fecha: FECHA, hora: z.string().regex(/^\d{2}:\d{2}$/).optional(), tipo: z.enum(["NORMAL", "ASSISTED", "CESAREAN", "DYSTOCIA"]).default("NORMAL"),
+    vivos: z.number().int().min(0).max(40), muertos: z.number().int().min(0).max(40), momificados: z.number().int().min(0).max(40),
+    pesoTotal: z.number().min(0).max(200).optional(), nota: z.string().max(300).optional(),
+  }),
+  muerte: z.object({
+    farrowingId: z.string().min(1).max(40), fecha: FECHA, cantidad: z.number().int().min(1).max(30),
+    causa: z.enum(["WEAKNESS", "CRUSHING", "DIARRHEA", "DEFICIENT", "DISEASE", "SHELTER", "HYPOTHERMIA", "ACCIDENT", "CONGENITAL", "ELIMINATED", "OTHER"]), nota: z.string().max(300).optional(),
+  }),
+  destete: z.object({
+    farrowingId: z.string().min(1).max(40), fecha: FECHA, destetados: z.number().int().min(1).max(40), pesoTotal: z.number().positive("Cargá el peso total de la camada.").max(500),
+    destino: z.enum(["GESTATION", "CULL", "OTHER"]).default("GESTATION"), condicion: z.enum(["SCORE_1", "SCORE_2", "SCORE_3", "SCORE_4", "SCORE_5"]).optional(), nota: z.string().max(300).optional(),
+  }),
 };
 export type TipoCarga = keyof typeof ESQUEMAS;
 
@@ -46,6 +67,10 @@ export async function registrarCarga(q: Quien, tipo: TipoCarga, datos: unknown):
     case "vacuna": return vacuna(q, p.data as z.infer<typeof ESQUEMAS.vacuna>);
     case "alimento": return alimento(q, p.data as z.infer<typeof ESQUEMAS.alimento>);
     case "tarea": return tarea(q, p.data as z.infer<typeof ESQUEMAS.tarea>);
+    case "diagnostico": return diagnostico(q, p.data as z.infer<typeof ESQUEMAS.diagnostico>);
+    case "parto": return parto(q, p.data as z.infer<typeof ESQUEMAS.parto>);
+    case "muerte": return muerte(q, p.data as z.infer<typeof ESQUEMAS.muerte>);
+    case "destete": return destete(q, p.data as z.infer<typeof ESQUEMAS.destete>);
   }
 }
 
@@ -104,4 +129,94 @@ async function tarea(q: Quien, d: z.infer<typeof ESQUEMAS.tarea>): Promise<Respu
   if (!t) throw new FallaCampo("Esa tarea ya no existe.", 404);
   if (!t.fechaCompletada) await prisma.task.update({ where: { id: t.id }, data: { fechaCompletada: new Date(), prioridad: "completada", completadaPor: q.nombre, notas: "Hecha desde KurPorc Campo" } });
   return { titulo: t.titulo, codigo: null, mensaje: "Tarea hecha." };
+}
+
+// ─── Maternidad y diagnósticos: llaman a la misma función que usa la web, dentro de este mismo pedido ─────────────
+type Manejador = (req: NextRequest, props: { params: Promise<{ id: string }> }) => Promise<Response>;
+async function llamar(fn: Manejador | ((req: NextRequest) => Promise<Response>), cuerpo: unknown, id?: string): Promise<Record<string, unknown>> {
+  const req = new NextRequest("http://kurporc.local/campo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
+  const r = await (fn as Manejador)(req, { params: Promise.resolve({ id: id ?? "" }) });
+  const j = (await r.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!r.ok) {
+    const e = j.error;
+    const msg = typeof e === "string" ? e
+      : e && typeof e === "object" ? Object.values((e as { fieldErrors?: Record<string, string[]> }).fieldErrors ?? {}).flat()[0] ?? (e as { formErrors?: string[] }).formErrors?.[0]
+      : undefined;
+    throw new FallaCampo(msg === "Sin permiso" ? "No tenés permiso para cargar esto." : msg ?? "No se pudo guardar.", r.status);
+  }
+  return j;
+}
+const enParaguay = (fecha: string, hora?: string) => `${fecha}T${hora ?? new Intl.DateTimeFormat("en-GB", { timeZone: "America/Asuncion", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date())}:00-03:00`;
+async function camada(q: Quien, farrowingId: string) {
+  const f = await prisma.farrowingEvent.findFirst({ where: { id: farrowingId, tenantId: q.tenantId }, select: { id: true, sow: { select: { caravanaCode: true, identCode: true } } } });
+  if (!f) throw new FallaCampo("Esa camada no existe.", 404);
+  return { id: f.id, caravana: f.sow.caravanaCode || f.sow.identCode };
+}
+
+/** Diagnóstico de preñez del servicio abierto de la cerda. */
+async function diagnostico(q: Quien, d: z.infer<typeof ESQUEMAS.diagnostico>): Promise<Respuesta> {
+  permiso(q, "gestacion.diagnosticos.crear", "diagnósticos"); noFutura(d.fecha);
+  const cerda = await cerdaActiva(q, d.sowId);
+  const estado = (await getGestacionStates(q.tenantId)).find(s => s.sowId === d.sowId);
+  if (!estado?.serviceEventId || estado.estado === "DISPONIBLE") throw new FallaCampo(`La ${cerda.caravana} no tiene un servicio abierto para diagnosticar.`, 422);
+  const desde = new Date();
+  const j = await llamar(postDiagnostico, { serviceEventId: estado.serviceEventId, sowId: d.sowId, fechaDiagnostico: `${d.fecha}T12:00:00Z`, resultado: d.resultado, metodo: d.metodo, observaciones: d.nota ? `${d.nota} (KurPorc Campo)` : "KurPorc Campo", veterinario: q.nombre });
+  const chk = await prisma.pregnancyCheck.findFirst({ where: { tenantId: q.tenantId, serviceEventId: estado.serviceEventId, createdAt: { gte: new Date(desde.getTime() - 2000) } }, orderBy: { createdAt: "desc" }, select: { id: true } });
+  return {
+    titulo: `Diagnóstico ${d.resultado.toLowerCase()} · ${cerda.caravana}`, codigo: chk ? await codigoDe("pregnancy_checks", chk.id) : null,
+    mensaje: `Día ${estado.diasDesdeServ} del servicio. ${typeof j.mensaje === "string" ? j.mensaje : ""}`.trim(),
+    siguiente: d.resultado === "Negativo" ? { etiqueta: `Servir la ${cerda.caravana}`, cerda } : undefined,
+  };
+}
+
+/** Parto: se vincula solo al servicio de la cerda. No deja cargar un segundo parto con la camada todavía abierta. */
+async function parto(q: Quien, d: z.infer<typeof ESQUEMAS.parto>): Promise<Respuesta> {
+  permiso(q, "maternidad.partos.crear", "partos"); noFutura(d.fecha);
+  const cerda = await cerdaActiva(q, d.sowId);
+  if ((await idsCamadasAbiertas(q.tenantId, d.sowId)).length) throw new FallaCampo(`La ${cerda.caravana} ya tiene una camada en Maternidad (falta el destete).`, 409);
+  const estado = (await getGestacionStates(q.tenantId)).find(s => s.sowId === d.sowId);
+  const j = await llamar(postParto, {
+    sowId: d.sowId, serviceEventId: estado && estado.estado !== "DISPONIBLE" ? estado.serviceEventId ?? undefined : undefined, farrowingType: d.tipo,
+    startDatetime: enParaguay(d.fecha, d.hora), bornAlive: d.vivos, bornDead: d.muertos, mummified: d.momificados, totalLitterWeightKg: d.pesoTotal ?? 0,
+    notes: d.nota ? `${d.nota} (KurPorc Campo)` : "KurPorc Campo",
+  });
+  const total = d.vivos + d.muertos + d.momificados;
+  const avisos = [
+    ...(estado && estado.estado !== "DISPONIBLE" ? [] : ["No se encontró el servicio de esta cerda: el parto quedó sin vincular a un servicio."]),
+    ...(d.pesoTotal ? [] : ["Sin peso de la camada: cargalo en la web si lo tenés."]),
+  ];
+  return {
+    titulo: `Parto · ${cerda.caravana}`, codigo: await codigoDe("farrowing_events", String(j.id)),
+    mensaje: `${d.vivos} vivos${d.muertos ? ` · ${d.muertos} muertos` : ""}${d.momificados ? ` · ${d.momificados} momificados` : ""} (${total} en total). Se programaron las tareas de la camada.`,
+    avisos: avisos.length ? avisos : undefined,
+  };
+}
+
+const CAUSAS: Record<string, string> = { WEAKNESS: "debilidad", CRUSHING: "aplastamiento", DIARRHEA: "diarrea", DEFICIENT: "deficiente", DISEASE: "enfermedad", SHELTER: "frío / abrigo", HYPOTHERMIA: "hipotermia", ACCIDENT: "accidente", CONGENITAL: "defecto congénito", ELIMINATED: "eliminado", OTHER: "otra causa" };
+async function muerte(q: Quien, d: z.infer<typeof ESQUEMAS.muerte>): Promise<Respuesta> {
+  permiso(q, "maternidad.lechones.crear", "muertes de lechones"); noFutura(d.fecha);
+  const c = await camada(q, d.farrowingId);
+  const j = await llamar(postMuerte, { quantity: d.cantidad, cause: d.causa, deathDatetime: enParaguay(d.fecha), notes: d.nota }, d.farrowingId);
+  const death = j.death as { id: string } | undefined;
+  const stock = (j.updatedStock as { currentStock?: number } | undefined)?.currentStock;
+  return {
+    titulo: `${d.cantidad} lechón${d.cantidad === 1 ? "" : "es"} muerto${d.cantidad === 1 ? "" : "s"} · ${c.caravana}`, codigo: death ? await codigoDe("piglet_deaths", death.id) : null,
+    mensaje: `Causa: ${CAUSAS[d.causa]}.${stock != null ? ` Quedan ${stock} lechones con la madre.` : ""}`,
+  };
+}
+
+async function destete(q: Quien, d: z.infer<typeof ESQUEMAS.destete>): Promise<Respuesta> {
+  permiso(q, "maternidad.destetes.crear", "destetes"); noFutura(d.fecha);
+  const c = await camada(q, d.farrowingId);
+  const j = await llamar(postDestete, {
+    weaningDate: `${d.fecha}T12:00:00Z`, pigletsWeaned: d.destetados, totalLitterWeightKg: d.pesoTotal, sowDestination: d.destino,
+    bodyConditionScore: d.condicion, notes: d.nota ? `${d.nota} (KurPorc Campo)` : "KurPorc Campo",
+  }, d.farrowingId);
+  const w = j.weaning as { id: string } | undefined;
+  const lote = (j.nurseryBatch as { batchCode?: string } | undefined)?.batchCode;
+  const prom = typeof j.avgPigletWeightKg === "number" ? j.avgPigletWeightKg : null;
+  return {
+    titulo: `Destete · ${c.caravana}`, codigo: w ? await codigoDe("weaning_events", w.id) : null,
+    mensaje: `${d.destetados} lechones${prom ? ` · ${prom.toLocaleString("es-PY", { maximumFractionDigits: 2 })} kg promedio` : ""}${typeof j.lactationDays === "number" ? ` · ${j.lactationDays} días de lactancia` : ""}.${lote ? ` Van al lote ${lote} (Iniciación los tiene que recibir).` : ""}${d.destino === "GESTATION" ? " La madre vuelve a Gestación." : ""}`,
+  };
 }

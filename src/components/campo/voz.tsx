@@ -8,7 +8,7 @@
 //  · «Completar hablando»: lo que se dice después se suma a lo entendido (ej.: "celo" y después "la 13014").
 // Usa el reconocimiento de voz del navegador (Chrome en Android, Safari en iPhone): gratis, sin servicios pagos.
 import { useEffect, useRef, useState } from "react";
-import { IconMicrophone, IconPlayerStopFilled, IconFlame, IconDna2, IconVaccine, IconBowl, IconAlertCircle } from "@tabler/icons-react";
+import { IconMicrophone, IconPlayerStopFilled, IconFlame, IconDna2, IconVaccine, IconBowl, IconAlertCircle, IconStethoscope, IconHeartPlus, IconCross, IconArrowsSplit2 } from "@tabler/icons-react";
 import { entender, sumar, EJEMPLOS, type Entendido, type VacunaVoz } from "@/lib/campo/voz";
 import { Hoja, Seccion, type DatosCampo } from "./cargas";
 
@@ -26,8 +26,10 @@ const Reconocimiento = () => {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 };
 
-const ETIQUETA = { celo: "Celo", servicio: "Servicio", vacuna: "Vacuna", alimento: "Alimento" } as const;
-const ICONO = { celo: IconFlame, servicio: IconDna2, vacuna: IconVaccine, alimento: IconBowl } as const;
+const ETIQUETA = { celo: "Celo", servicio: "Servicio", vacuna: "Vacuna", alimento: "Alimento", diagnostico: "Diagnóstico", parto: "Parto", muerte: "Muerte de lechones", destete: "Destete" } as const;
+const ICONO = { celo: IconFlame, servicio: IconDna2, vacuna: IconVaccine, alimento: IconBowl, diagnostico: IconStethoscope, parto: IconHeartPlus, muerte: IconCross, destete: IconArrowsSplit2 } as const;
+const CON_CERDA = new Set(["celo", "servicio", "diagnostico", "parto", "muerte", "destete"]);
+const CAUSA: Record<string, string> = { CRUSHING: "Aplastado", WEAKNESS: "Débil", DIARRHEA: "Diarrea", HYPOTHERMIA: "Frío", DEFICIENT: "Desnutrido", DISEASE: "Enfermo", CONGENITAL: "Malformado", ACCIDENT: "Accidente", ELIMINATED: "Eliminado" };
 const FECHA = { hoy: "Hoy", ayer: "Ayer", anteayer: "Anteayer" } as const;
 const SILENCIO_MS = 2200, MAXIMO_MS = 25_000;
 
@@ -110,7 +112,12 @@ export function CargarHablando({ datos, vacunas, permitido, onCerrar, onSeguir }
 
   const listo = res?.tipo && permitido[res.tipo];
   const faltas: string[] = [];
-  if (res && (res.tipo === "celo" || res.tipo === "servicio") && !res.cerda) faltas.push(res.cerdaDicha ? `La cerda ${res.cerdaDicha} no está en el plantel activo.` : "No dijiste la cerda.");
+  const camada = res?.cerda ? datos.camadas?.find(c => c.sowId === res.cerda!.id) : undefined;
+  if ((res?.tipo === "muerte" || res?.tipo === "destete") && res.cerda && !camada) faltas.push(`La ${res.cerda.caravana} no tiene una camada con lechones en Maternidad.`);
+  if (res?.tipo === "parto" && !res.vivos && !res.muertos) faltas.push("No dijiste cuántos nacieron.");
+  if (res?.tipo === "muerte" && !res.causa) faltas.push("No dijiste la causa.");
+  if (res?.tipo === "destete" && !res.kg) faltas.push("No dijiste el peso de la camada.");
+  if (res && res.tipo && CON_CERDA.has(res.tipo) && !res.cerda) faltas.push(res.cerdaDicha ? `La cerda ${res.cerdaDicha} no está en el plantel activo.` : "No dijiste la cerda.");
   if (res?.tipo === "servicio" && !res.verraco) faltas.push("No reconocí el verraco.");
   if (res?.tipo === "alimento" && !res.kg) faltas.push("No dijiste los kilos.");
   if (res?.tipo === "vacuna" && !res.vacuna) faltas.push("No reconocí cuál vacuna.");
@@ -154,18 +161,24 @@ export function CargarHablando({ datos, vacunas, permitido, onCerrar, onSeguir }
           <div className="kpc-voz-dicho">{dicho.map((d, i) => <div key={i}>«{d}»</div>)}</div>
           {error && <div className="kpc-error">{error}</div>}
           {!res.tipo ? (
-            <div className="kpc-atencion" style={{ display: "flex", gap: 8 }}><IconAlertCircle size={18} stroke={1.8} style={{ flexShrink: 0 }} />No entendí qué carga es. Tocá «Completar hablando» y decí celo, servicio (o inseminé, monta), vacuna o los kilos de alimento.</div>
+            <div className="kpc-atencion" style={{ display: "flex", gap: 8 }}><IconAlertCircle size={18} stroke={1.8} style={{ flexShrink: 0 }} />No entendí qué carga es. Tocá «Completar hablando» y decí celo, servicio (o inseminé, monta), diagnóstico, parto, murió, destete, vacuna o los kilos de alimento.</div>
           ) : (
             <Seccion titulo="Entendí">
               <Fila et="Carga" val={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>{(() => { const I = ICONO[res.tipo]; return <I size={16} stroke={1.6} />; })()}{res.tipo === "servicio" ? (res.monta ? "Servicio · monta" : "Servicio · inseminación") : ETIQUETA[res.tipo]}</span>} />
-              {(res.tipo === "celo" || res.tipo === "servicio") && <Fila et="Cerda" val={res.cerda ? `${res.cerda.caravana}${res.cerda.estado ? ` · ${res.cerda.estado}` : ""}` : res.cerdaDicha ? `${res.cerdaDicha} (no está)` : "—"} falta={!res.cerda} />}
+              {CON_CERDA.has(res.tipo) && <Fila et="Cerda" val={res.cerda ? `${res.cerda.caravana}${res.cerda.estado ? ` · ${res.cerda.estado}` : ""}` : res.cerdaDicha ? `${res.cerdaDicha} (no está)` : "—"} falta={!res.cerda} />}
               {res.tipo === "servicio" && <Fila et="Verraco" val={res.verraco ? `${res.verraco.codigo}${res.verraco.genetica ? ` · ${res.verraco.genetica}` : ""}` : "—"} falta={!res.verraco} />}
+              {res.tipo === "diagnostico" && <Fila et="Resultado" val={res.resultado === "Positivo" ? "Preñada" : res.resultado === "Negativo" ? "Vacía" : "Dudoso"} />}
+              {res.tipo === "parto" && <Fila et="Nacidos" val={`${res.vivos ?? 0} vivos · ${res.muertos ?? 0} muertos${res.momificados ? ` · ${res.momificados} momificados` : ""}`} falta={!res.vivos && !res.muertos} />}
+              {res.tipo === "muerte" && <Fila et="Cuántos" val={String(res.cantidad ?? 1)} />}
+              {res.tipo === "muerte" && <Fila et="Causa" val={res.causa ? CAUSA[res.causa] ?? "Otra" : "—"} falta={!res.causa} />}
+              {res.tipo === "destete" && <Fila et="Destetados" val={res.destetados ? String(res.destetados) : camada ? `${camada.lechones} (todos)` : "—"} />}
+              {(res.tipo === "destete" || res.tipo === "parto") && <Fila et="Peso" val={res.kg ? `${res.kg.toLocaleString("es-PY")} kg` : "—"} falta={res.tipo === "destete" && !res.kg} />}
               {res.tipo === "alimento" && <Fila et="Kilos" val={res.kg ? `${res.kg.toLocaleString("es-PY")} kg` : "—"} falta={!res.kg} />}
               {res.tipo === "vacuna" && <Fila et="Vacuna" val={res.vacuna ? `${res.vacuna.vacuna} · ${res.vacuna.a}` : "—"} falta={!res.vacuna} />}
               {res.tipo !== "vacuna" && <Fila et="Fecha" val={FECHA[res.fecha]} />}
             </Seccion>
           )}
-          {!res.cerda && !!res.sugeridas?.length && (res.tipo === "celo" || res.tipo === "servicio" || !res.tipo) && (
+          {!res.cerda && !!res.sugeridas?.length && (!res.tipo || CON_CERDA.has(res.tipo)) && (
             <Seccion titulo="¿Era alguna de estas?" sinGrupo>
               <div className="kpc-chips">{res.sugeridas.map(c => (
                 <button key={c.id} type="button" className="kpc-chip" onClick={() => setRes({ ...res, cerda: c, cerdaDicha: undefined, sugeridas: undefined })}>{c.caravana}{c.estado && <small>{c.estado}</small>}</button>
