@@ -21,6 +21,7 @@ export default async function CampoPage() {
         parto: puede(permisos, "maternidad.partos.crear"),
         muerte: puede(permisos, "maternidad.lechones.crear"),
         destete: puede(permisos, "maternidad.destetes.crear"),
+        asignar: puede(permisos, "tareas.tareas.asignar"),
       }}
       soloLectura={!!session?.modoPlataforma}
     />

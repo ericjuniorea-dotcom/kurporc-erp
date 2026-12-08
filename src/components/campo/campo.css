@@ -232,3 +232,8 @@ select.kpc-entrada { appearance: none; -webkit-appearance: none; text-align-last
 .kpc-contador button:active:not(:disabled) { transform: scale(0.9); }
 .kpc-contador button:disabled { opacity: 0.3; }
 .kpc-contador input { width: 46px; text-align: center; border: 0; outline: 0; background: transparent; font: inherit; font-size: 20px; font-weight: 600; color: var(--c-text); font-variant-numeric: tabular-nums; }
+
+/* Filtros por tipo en «Hoy»: una fila que se desliza de costado */
+.kpc-filtros { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px 2px; }
+.kpc-filtros::-webkit-scrollbar { display: none; }
+.kpc-filtros .kpc-chip { flex-shrink: 0; height: 34px; }

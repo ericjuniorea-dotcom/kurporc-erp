@@ -10,12 +10,13 @@ import Link from "next/link";
 import {
   IconChecklist, IconCirclePlus, IconClock, IconChevronRight, IconFlame, IconDna2, IconVaccine, IconBowl, IconStethoscope, IconHeartPlus, IconCross, IconArrowsSplit2,
   IconCheck, IconBell, IconBellRinging, IconDownload, IconWifiOff, IconCloudUpload, IconAlertCircle, IconRefresh, IconMessageCircle, IconMicrophone,
-  IconMenu2, IconWorld, IconLogout, IconDots, IconShare2, IconSquarePlus, IconApps,
+  IconMenu2, IconWorld, IconLogout, IconUsersGroup, IconDots, IconShare2, IconSquarePlus, IconApps,
 } from "@tabler/icons-react";
 import { signOut } from "@/lib/auth/sesion-cliente";
 import { Conversacion, ListaChat, type CanalResumen } from "./chat";
 import { CargarHablando } from "./voz";
 import { FormDestete, FormDiagnostico, FormMuerte, FormParto, type InicialMaternidad } from "./cargas-maternidad";
+import { Repartir } from "./repartir";
 import type { Entendido } from "@/lib/campo/voz";
 import type { TareaCampo, ModuloCampo } from "@/lib/campo/hoy";
 import { ContextoDatos, FormAlimento, FormCelo, FormServicio, FormTarea, FormVacuna, Hoja, Seccion, cuando, type Cerda, type DatosCampo, type Listo } from "./cargas";
@@ -25,7 +26,7 @@ import "./campo.css";
 type Props = {
   granja: string; nombre: string;
   modulos: { clave: ModuloCampo; etiqueta: string }[];
-  puede: { servicio: boolean; vacuna: boolean; alimento: boolean; tarea: boolean; diagnostico: boolean; parto: boolean; muerte: boolean; destete: boolean };
+  puede: { servicio: boolean; vacuna: boolean; alimento: boolean; tarea: boolean; diagnostico: boolean; parto: boolean; muerte: boolean; destete: boolean; asignar: boolean };
   soloLectura: boolean;
 };
 type HojaAbierta =
@@ -34,10 +35,12 @@ type HojaAbierta =
   | { tipo: "vacuna"; tarea?: TareaCampo } | { tipo: "alimento"; inicial?: { kg?: number; fecha?: string; texto?: string } }
   | { tipo: "diagnostico"; cerda?: Cerda; tareaId?: string; inicial?: InicialMaternidad } | { tipo: "parto"; cerda?: Cerda; tareaId?: string; inicial?: InicialMaternidad }
   | { tipo: "muerte"; farrowingId?: string; inicial?: InicialMaternidad } | { tipo: "destete"; farrowingId?: string; tareaId?: string; inicial?: InicialMaternidad }
-  | { tipo: "tarea"; tarea: TareaCampo } | { tipo: "avisos" } | { tipo: "voz" } | { tipo: "menu" };
+  | { tipo: "tarea"; tarea: TareaCampo } | { tipo: "repartir" } | { tipo: "avisos" } | { tipo: "voz" } | { tipo: "menu" };
 const DIAS = { hoy: 0, ayer: -1, anteayer: -2 } as const;
 
 const GRUPOS: TareaCampo["grupo"][] = ["Servicios y celos", "Partos y destetes", "Vacunas", "Diagnósticos", "Traslados", "Otras tareas"];
+const CORTO: Record<TareaCampo["grupo"], string> = { "Servicios y celos": "Servicios", "Partos y destetes": "Partos y destetes", Vacunas: "Vacunas", "Diagnósticos": "Diagnósticos", Traslados: "Traslados", "Otras tareas": "Otras" };
+const MOSTRAR = 15; // con cientos de animales se muestran de a 15 por tipo
 const COLOR = { atrasado: "var(--c-red)", hoy: "var(--c-orange)", pronto: "var(--c-text3)" };
 const hora = (iso: string) => new Intl.DateTimeFormat("es-PY", { hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 
@@ -46,7 +49,9 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
   const [vista, setVista] = useState<"hoy" | "cargar" | "chat" | "hechas">("hoy");
   const [canales, setCanales] = useState<CanalResumen[] | null>(null);
   const [charla, setCharla] = useState<{ canal: string; etiqueta: string } | null>(null);
-  const [tareas, setTareas] = useState<{ lista: TareaCampo[]; at: string; copia: boolean } | null>(null);
+  const [tareas, setTareas] = useState<{ lista: (TareaCampo & { asignadaA?: string[] })[]; at: string; copia: boolean; jefe: boolean } | null>(null);
+  const [filtro, setFiltro] = useState<TareaCampo["grupo"] | null>(null);
+  const [verTodo, setVerTodo] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
   const [datos, setDatos] = useState<DatosCampo>({ cerdas: [], verracos: [] });
@@ -82,10 +87,10 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
     setCargando(true); setError(null);
     try {
       const [t, d] = await Promise.all([
-        conCopia<{ tareas: TareaCampo[] }>(`/api/campo/hoy?modulo=${modulo}`, `kp-campo-hoy-${modulo}`),
+        conCopia<{ tareas: (TareaCampo & { asignadaA?: string[] })[]; jefe?: boolean }>(`/api/campo/hoy?modulo=${modulo}`, `kp-campo-hoy-${modulo}`),
         conCopia<DatosCampo>("/api/campo/datos", "kp-campo-datos"),
       ]);
-      if (t) setTareas({ lista: t.datos.tareas, at: t.at, copia: t.copia });
+      if (t) setTareas({ lista: t.datos.tareas, at: t.at, copia: t.copia, jefe: !!t.datos.jefe });
       else setError("Sin señal y todavía no hay una lista guardada en este celular.");
       if (d) setDatos(d.datos);
     } catch (e) { setError(e instanceof Error && e.message !== "sesion" ? e.message : "Tu sesión se cerró: volvé a ingresar."); }
@@ -98,7 +103,7 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
     await cargarTodo();
     return n;
   }, [cargarTodo]);
-  useEffect(() => { setTareas(null); void sincronizarYCargar(); }, [sincronizarYCargar]);
+  useEffect(() => { setTareas(null); setFiltro(null); setVerTodo(new Set()); void sincronizarYCargar(); }, [sincronizarYCargar]);
   useEffect(() => {
     const vis = () => { if (document.visibilityState === "visible") void sincronizarYCargar(); };
     const on = () => void sincronizarYCargar();
@@ -233,11 +238,22 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
                   {tareas && !lista.length && (
                     <div className="kpc-grupo kpc-vacio"><IconCheck size={26} stroke={2} style={{ color: "var(--c-green)" }} aria-hidden /><div style={{ fontWeight: 600, color: "var(--c-text)", marginTop: 4 }}>Todo al día</div><div>No hay pendientes en {etiquetaModulo}.</div></div>
                   )}
-                  {GRUPOS.map(g => {
-                    const xs = lista.filter(t => t.grupo === g);
-                    if (!xs.length) return null;
+                  {lista.length > 0 && GRUPOS.filter(g => lista.some(t => t.grupo === g)).length > 1 && (
+                    <div className="kpc-filtros" role="group" aria-label="Filtrar por tipo">
+                      <button type="button" className="kpc-chip" aria-pressed={!filtro} onClick={() => setFiltro(null)}>Todas<small>{lista.length}</small></button>
+                      {GRUPOS.map(g => { const c = lista.filter(t => t.grupo === g).length; return c ? (
+                        <button key={g} type="button" className="kpc-chip" aria-pressed={filtro === g} onClick={() => setFiltro(f => (f === g ? null : g))}>{CORTO[g]}<small>{c}</small></button>
+                      ) : null; })}
+                    </div>
+                  )}
+                  {GRUPOS.filter(g => !filtro || g === filtro).map(g => {
+                    const todas = lista.filter(t => t.grupo === g);
+                    if (!todas.length) return null;
+                    const xs = verTodo.has(g) ? todas : todas.slice(0, MOSTRAR);
+                    const a = todas.find(t => t.asignadaA)?.asignadaA;
                     return (
-                      <Seccion key={g} titulo={`${g} · ${xs.length}`}>
+                      <Seccion key={g} titulo={`${g} · ${todas.length}${tareas?.jefe && a ? ` · a ${a.join(", ")}` : ""}`}
+                        pie={todas.length > xs.length ? <button type="button" className="kpc-link" style={{ fontSize: 13.5, padding: "4px 0" }} onClick={() => setVerTodo(v => new Set(v).add(g))}>Ver las {todas.length - xs.length} restantes</button> : undefined}>
                         {xs.map((t, i) => {
                           const cuerpo = (
                             <>
@@ -339,6 +355,13 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
                 <span className="kpc-fila-cuerpo"><span className="kpc-fila-titulo" style={{ display: "block" }}>Ir a KurPorc web</span><span className="kpc-fila-sub">Todos los módulos, informes y configuración</span></span>
                 <IconChevronRight size={17} className="kpc-chev" />
               </a>
+              {puede.asignar && !soloLectura && (
+                <button type="button" className="kpc-fila" onClick={() => setHoja({ tipo: "repartir" })} style={{ ["--sep-izq" as string]: "62px", ["--i" as string]: 1 } as React.CSSProperties}>
+                  <span className="kpc-tile"><IconUsersGroup size={18} stroke={1.5} /></span>
+                  <span className="kpc-fila-cuerpo"><span className="kpc-fila-titulo" style={{ display: "block" }}>Repartir tareas</span><span className="kpc-fila-sub">Quién hace cada tipo de tarea en cada módulo</span></span>
+                  <IconChevronRight size={17} className="kpc-chev" />
+                </button>
+              )}
               <button type="button" className="kpc-fila" onClick={() => setHoja({ tipo: "avisos" })} style={{ ["--sep-izq" as string]: "62px", ["--i" as string]: 2 } as React.CSSProperties}>
                 <span className="kpc-tile">{avisosActivos ? <IconBellRinging size={18} stroke={1.5} /> : <IconBell size={18} stroke={1.5} />}</span>
                 <span className="kpc-fila-cuerpo"><span className="kpc-fila-titulo" style={{ display: "block" }}>Avisos</span><span className="kpc-fila-sub">{avisosActivos ? "Activados en este celular" : "Orden de trabajo y chat en el celular"}</span></span>
@@ -370,6 +393,7 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
         {hoja?.tipo === "parto" && <FormParto cerdaInicial={hoja.cerda} tareaId={hoja.tareaId} inicial={hoja.inicial} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "parto" })} />}
         {hoja?.tipo === "muerte" && <FormMuerte farrowingInicial={hoja.farrowingId} inicial={hoja.inicial} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "muerte" })} />}
         {hoja?.tipo === "destete" && <FormDestete farrowingInicial={hoja.farrowingId} tareaId={hoja.tareaId} inicial={hoja.inicial} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "destete" })} />}
+        {hoja?.tipo === "repartir" && <Repartir modulos={modulos} inicial={modulo} onCerrar={() => { setHoja(null); void cargarTodo(); }} />}
         {hoja?.tipo === "tarea" && <FormTarea tarea={hoja.tarea} onCerrar={() => setHoja(null)} onListo={l => terminado(l, null)} />}
         {charla && <Conversacion key={charla.canal} canal={charla.canal} etiqueta={charla.etiqueta} soloLectura={soloLectura} onCerrar={cerrarCharla} />}
         {hoja?.tipo === "avisos" &&<Avisos activos={avisosActivos} onCambio={setAvisosActivos} onCerrar={() => setHoja(null)} />}

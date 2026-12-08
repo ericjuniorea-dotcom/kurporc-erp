@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   description: "Órdenes de trabajo y cargas de la granja.",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "KurPorc", statusBarStyle: "default" },
-  icons: { icon: "/favicon.svg", apple: "/iconos/campo-180.png" },
+  icons: { icon: "/favicon.svg", apple: "/iconos/kur-180.png" },
 };
 export const viewport: Viewport = { themeColor: "#f2f2f7", width: "device-width", initialScale: 1, viewportFit: "cover" };
 

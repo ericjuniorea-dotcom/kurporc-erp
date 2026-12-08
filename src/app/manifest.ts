@@ -15,9 +15,9 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: "#f2f2f7",
     lang: "es",
     icons: [
-      { src: "/iconos/campo-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: "/iconos/campo-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: "/iconos/campo-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: "/iconos/kur-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/iconos/kur-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/iconos/kur-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
   };
 }

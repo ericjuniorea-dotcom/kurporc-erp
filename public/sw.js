@@ -3,7 +3,7 @@
 //  · Los archivos de la app (_next/static) no cambian nunca: se guardan la primera vez.
 //  · Los datos (API) NO pasan por acá: la app guarda en el celular lo necesario y manda las cargas pendientes sola.
 //  · Avisos: muestra la notificación y al tocarla abre la app (si es del chat, en esa conversación).
-const VERSION = "kp-campo-v3";
+const VERSION = "kp-campo-v4";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil((async () => {
@@ -48,8 +48,8 @@ self.addEventListener("push", e => {
   try { d = e.data ? e.data.json() : {}; } catch { d = { cuerpo: e.data && e.data.text() }; }
   e.waitUntil(self.registration.showNotification(d.titulo || "KurPorc Campo", {
     body: d.cuerpo || "",
-    icon: "/iconos/campo-192.png",
-    badge: "/iconos/campo-192.png",
+    icon: "/iconos/kur-192.png",
+    badge: "/iconos/kur-192.png",
     tag: d.etiqueta || undefined,
     data: { url: d.url || "/campo" },
   }));

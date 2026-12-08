@@ -4106,3 +4106,16 @@ model TableroPreferencia {
   @@id([usuarioId, organizacionId])
   @@map("tablero_preferencia")
 }
+
+// KurPorc Campo · quién hace cada tipo de tarea de cada módulo (lo reparte el jefe de producción)
+model CampoAsignacion {
+  organizacionId String   @map("organizacion_id")
+  modulo         String
+  grupo          String
+  usuarioId      String   @map("usuario_id")
+  asignadoPor    String?  @map("asignado_por")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([organizacionId, modulo, grupo, usuarioId])
+  @@map("campo_asignacion")
+}

@@ -7,6 +7,7 @@ import prisma from "@/lib/db/prisma";
 import { permisosDeMiembro } from "@/lib/permisos/servidor";
 import { MODULOS_CAMPO, modulosDe, tareasDelDia, type ModuloCampo, type TareaCampo } from "@/lib/campo/hoy";
 import { avisarUsuario } from "@/lib/campo/push";
+import { filtrarPorAsignacion } from "@/lib/campo/asignacion";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -26,10 +27,12 @@ export async function GET(req: NextRequest) {
   let enviados = 0, fallas = 0;
   for (const u of usuarios) {
     try {
-      const modulos = modulosDe(await permisosDeMiembro(u.usuarioId, u.organizacionId));
+      const permisos = await permisosDeMiembro(u.usuarioId, u.organizacionId);
+      const modulos = modulosDe(permisos);
       const partes: string[] = [];
       for (const m of modulos) {
-        const ts = await tareas(u.organizacionId, m);
+        // Solo lo que le toca a esta persona (el reparto del jefe de producción)
+        const ts = (await filtrarPorAsignacion(u.organizacionId, m, u.usuarioId, permisos, await tareas(u.organizacionId, m))).tareas;
         const atr = ts.filter(t => t.nivel === "atrasado").length, hoy = ts.filter(t => t.nivel === "hoy").length;
         if (atr || hoy) partes.push(`${MODULOS_CAMPO[m].etiqueta}: ${[hoy && `${hoy} para hoy`, atr && `${atr} atrasada${atr === 1 ? "" : "s"}`].filter(Boolean).join(", ")}`);
       }
