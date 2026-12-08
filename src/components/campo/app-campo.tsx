@@ -72,8 +72,20 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
     setEnLinea(navigator.onLine);
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js", { scope: "/campo" }).then(async reg => {
-        const s = await reg.pushManager?.getSubscription().catch(() => null);
-        setAvisosActivos(!!s && typeof Notification !== "undefined" && Notification.permission === "granted");
+        let s = await reg.pushManager?.getSubscription().catch(() => null);
+        const permitido = typeof Notification !== "undefined" && Notification.permission === "granted";
+        // Con el permiso dado, la suscripción del celular se vuelve a mandar al servidor cada vez que se abre la app:
+        // si el celular la cambió (reinstalar la app, actualización del sistema) el servidor no se queda con la vieja.
+        if (permitido && reg.pushManager) {
+          try {
+            if (!s) {
+              const { publica } = await (await fetch("/api/campo/avisos", { cache: "no-store" })).json();
+              s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: claveBytes(publica) });
+            }
+            await fetch("/api/campo/avisos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(s.toJSON()) });
+          } catch { /* sin señal: se reintenta la próxima vez */ }
+        }
+        setAvisosActivos(!!s && permitido);
       }).catch(() => {});
     }
     const inst = (e: Event) => { e.preventDefault(); setInstalar({ prompt: () => (e as unknown as { prompt: () => Promise<void> }).prompt() }); };
@@ -556,7 +568,10 @@ function Avisos({ activos, onCambio, onCerrar }: { activos: boolean; onCambio: (
   async function probar() {
     setOcupado(true); setMsg(null);
     const r = await fetch("/api/campo/avisos/probar", { method: "POST" }).catch(() => null);
-    setMsg(r?.ok ? { ok: true, texto: "Aviso enviado: tiene que aparecer en unos segundos." } : { ok: false, texto: "No se pudo enviar el aviso de prueba." });
+    const j = await r?.json().catch(() => null);
+    setMsg(r?.ok ? { ok: true, texto: "Aviso enviado: tiene que aparecer en unos segundos. Si no aparece, revisá en los ajustes del celular que las notificaciones de KurPorc estén permitidas y que no esté en modo Concentración / No molestar." }
+      : { ok: false, texto: !r ? "Sin señal: probá de nuevo con conexión." : j?.error ?? "No se pudo enviar el aviso de prueba." });
+    if (r && !r.ok && /volvé a activarlos|no está suscripto/.test(j?.error ?? "")) onCambio(false);
     setOcupado(false);
   }
 
@@ -571,7 +586,7 @@ function Avisos({ activos, onCambio, onCerrar }: { activos: boolean; onCambio: (
       <div className="kpc-listo" style={{ paddingTop: 12 }}>
         <Trazo color={activos ? "var(--c-green)" : "var(--c-text)"} figura="campana" />
         <h3>{activos ? "Avisos activados" : "Avisos en el celular"}</h3>
-        <p style={{ margin: 0, fontSize: 14, color: "var(--c-text2)", maxWidth: 380 }}>Cada mañana a las 6 te llega la orden de trabajo del día (lo atrasado y lo que hay para hoy en tus módulos), y los mensajes nuevos del chat.</p>
+        <p style={{ margin: 0, fontSize: 14, color: "var(--c-text2)", maxWidth: 380 }}>Te llega: la orden de trabajo cada mañana a las 6, los mensajes nuevos del chat y los animales que te envían para recibir. Funciona sin Play Store ni App Store: en Android y en iPhone con la app agregada a la pantalla de inicio. Hay que activarlo una vez en cada celular.</p>
       </div>
       {!soporta && !esIOS && <div className="kpc-nota">Este navegador no permite avisos. Usá Chrome en Android.</div>}
       {esIOS && !instalada && <div className="kpc-nota">En iPhone, primero agregá la app a la pantalla de inicio (Safari → Compartir → Agregar a inicio) y abrila desde el ícono. Ahí aparece la opción de activar los avisos.</div>}

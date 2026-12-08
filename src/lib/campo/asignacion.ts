@@ -35,3 +35,15 @@ export async function filtrarPorAsignacion(organizacionId: string, modulo: Modul
   }
   return { tareas: visibles, jefe, ocultas: tareas.length - visibles.length };
 }
+
+/**
+ * Aviso al celular de quienes hacen ese tipo de tarea en el módulo: los asignados por el jefe o, si nadie la tiene
+ * asignada, todos los del módulo. Nunca a quien la originó.
+ */
+export async function avisarAlModulo(organizacionId: string, modulo: ModuloCampo, grupo: TareaCampo["grupo"], excepto: string, aviso: { titulo: string; cuerpo: string; etiqueta?: string }) {
+  const { integrantesDelCanal } = await import("./chat");
+  const { avisarUsuario } = await import("./push");
+  const asignados = (await asignacionesDelModulo(organizacionId, modulo)).get(grupo)?.map(a => a.id);
+  const destinos = (asignados?.length ? asignados : await integrantesDelCanal(organizacionId, modulo)).filter(u => u !== excepto);
+  await Promise.all(destinos.map(u => avisarUsuario(organizacionId, u, { ...aviso, url: "/campo" }).catch(() => 0)));
+}

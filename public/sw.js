@@ -3,7 +3,7 @@
 //  · Los archivos de la app (_next/static) no cambian nunca: se guardan la primera vez.
 //  · Los datos (API) NO pasan por acá: la app guarda en el celular lo necesario y manda las cargas pendientes sola.
 //  · Avisos: muestra la notificación y al tocarla abre la app (si es del chat, en esa conversación).
-const VERSION = "kp-campo-v4";
+const VERSION = "kp-campo-v5";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil((async () => {
@@ -62,5 +62,18 @@ self.addEventListener("notificationclick", e => {
     const ventanas = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const v of ventanas) if (new URL(v.url).pathname.startsWith("/campo")) { v.postMessage({ tipo: "abrir", url: destino }); await v.focus(); return; }
     await self.clients.openWindow(destino);
+  })());
+});
+
+// El navegador renovó la suscripción a los avisos: se manda la nueva al servidor para no perder avisos.
+self.addEventListener("pushsubscriptionchange", e => {
+  e.waitUntil((async () => {
+    try {
+      const { publica } = await (await fetch("/api/campo/avisos", { cache: "no-store", credentials: "include" })).json();
+      const raw = atob((publica + "=".repeat((4 - (publica.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/"));
+      const clave = Uint8Array.from(raw, c => c.charCodeAt(0));
+      const sub = await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: clave });
+      await fetch("/api/campo/avisos", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(sub.toJSON()) });
+    } catch { /* la app la vuelve a mandar al abrirse */ }
   })());
 });

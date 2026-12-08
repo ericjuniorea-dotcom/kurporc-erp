@@ -19,7 +19,7 @@ export async function clavesPush(): Promise<{ publica: string; privada: string }
 }
 
 /** Manda el aviso a todos los celulares del usuario. Las suscripciones vencidas (el celular la borró) se eliminan. */
-export async function avisarUsuario(organizacionId: string, usuarioId: string, aviso: Aviso): Promise<number> {
+export async function avisarUsuario(organizacionId: string, usuarioId: string, aviso: Aviso, errores?: string[]): Promise<number> {
   const subs = await prisma.pushSuscripcion.findMany({ where: { organizacionId, usuarioId } });
   if (!subs.length) return 0;
   const { publica, privada } = await clavesPush();
@@ -33,6 +33,7 @@ export async function avisarUsuario(organizacionId: string, usuarioId: string, a
       await prisma.pushSuscripcion.update({ where: { id: s.id }, data: { ultimoAviso: new Date() } });
     } catch (e) {
       const status = (e as { statusCode?: number }).statusCode;
+      errores?.push(status === 404 || status === 410 ? "Este celular ya no acepta los avisos (se reinstaló la app o se bloquearon): volvé a activarlos." : `El servicio de avisos respondió ${status ?? "sin respuesta"}.`);
       if (status === 404 || status === 410) await prisma.pushSuscripcion.delete({ where: { id: s.id } }).catch(() => {});
       else console.error("[push]", status, (e as Error).message?.slice(0, 200));
     }

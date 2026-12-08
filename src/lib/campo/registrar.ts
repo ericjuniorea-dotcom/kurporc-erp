@@ -10,7 +10,9 @@ import { createServiceEventForSow } from "@/lib/gestacion/create-service-event";
 import { aplicarVacuna } from "@/lib/sanidad/aplicar-vacuna";
 import { registrarConsumo } from "@/app/acciones/nutricion";
 import { codigoDe } from "@/lib/operaciones/servicio";
-import { NextRequest } from "next/server";
+import { NextRequest, after } from "next/server";
+import { avisarAlModulo } from "@/lib/campo/asignacion";
+import { esModuloCampo } from "@/lib/campo/hoy";
 import { idsCamadasAbiertas } from "@/lib/maternidad/camadas";
 // Partos, muertes, destetes y diagnósticos usan exactamente la misma lógica que la web (mismas reglas, tareas y avisos)
 import { POST as postParto } from "@/app/api/farrowing-events/route";
@@ -19,7 +21,7 @@ import { POST as postDestete } from "@/app/api/farrowing-events/[id]/weaning/rou
 import { POST as postDiagnostico } from "@/app/api/gestacion/diagnostico-prenez/route";
 // Transferencias: las mismas acciones que la web (enviar, recibir, rechazar)
 import { enviarTransferencia, recibirTransferencia, rechazarTransferencia } from "@/app/acciones/transferencias";
-import { PERMISOS_MODULO } from "@/lib/transferencias/tipos";
+import { MODULOS_TRANSFERENCIA, PERMISOS_MODULO, type ModuloTransferencia } from "@/lib/transferencias/tipos";
 
 export type Respuesta = { titulo: string; codigo: string | null; mensaje?: string; avisos?: string[]; siguiente?: { etiqueta: string; cerda: { id: string; caravana: string } } };
 export class FallaCampo extends Error { constructor(m: string, public status = 400) { super(m); } }
@@ -79,7 +81,7 @@ export async function registrarCarga(q: Quien, tipo: TipoCarga, datos: unknown):
     case "parto": return parto(q, p.data as z.infer<typeof ESQUEMAS.parto>);
     case "muerte": return muerte(q, p.data as z.infer<typeof ESQUEMAS.muerte>);
     case "destete": return destete(q, p.data as z.infer<typeof ESQUEMAS.destete>);
-    case "traslado_enviar": return trasladoEnviar(p.data as z.infer<typeof ESQUEMAS.traslado_enviar>);
+    case "traslado_enviar": return trasladoEnviar(p.data as z.infer<typeof ESQUEMAS.traslado_enviar>, q);
     case "traslado_recibir": return trasladoRecibir(p.data as z.infer<typeof ESQUEMAS.traslado_recibir>);
     case "traslado_rechazar": return trasladoRechazar(p.data as z.infer<typeof ESQUEMAS.traslado_rechazar>);
     case "traslado_nuevo": return trasladoNuevo(q, p.data as z.infer<typeof ESQUEMAS.traslado_nuevo>);
@@ -234,10 +236,20 @@ async function destete(q: Quien, d: z.infer<typeof ESQUEMAS.destete>): Promise<R
 }
 
 // ─── Transferencias entre módulos (con aceptación de quien recibe) ─────────────────────────────────────────────
-async function trasladoEnviar(d: z.infer<typeof ESQUEMAS.traslado_enviar>): Promise<Respuesta> {
+/** Aviso al celular de quien tiene que recibir (los asignados a Traslados en ese módulo, o todo el módulo). */
+async function avisarEnvio(q: Quien, id: string) {
+  const t = await prisma.transferenciaAnimal.findUnique({ where: { id }, select: { destino: true, origen: true, cantidad: true, categoria: true, sowId: true } });
+  if (!t || !esModuloCampo(t.destino)) return;
+  const sow = t.sowId ? await prisma.sow.findUnique({ where: { id: t.sowId }, select: { caravanaCode: true, identCode: true } }) : null;
+  const que = sow ? `La cerda ${sow.caravanaCode || sow.identCode}` : `${t.cantidad} ${t.categoria === "LECHONES" ? "lechones" : "animales"}`;
+  const destino = t.destino;
+  after(() => avisarAlModulo(q.tenantId, destino, "Traslados", q.userId, { titulo: "Para recibir", cuerpo: `${que} viene de ${MODULOS_TRANSFERENCIA[t.origen as ModuloTransferencia]?.etiqueta ?? t.origen}. Recibila en Traslados.`, etiqueta: `traslado-${id}` }).catch(e => console.error("[aviso traslado]", e)));
+}
+async function trasladoEnviar(d: z.infer<typeof ESQUEMAS.traslado_enviar>, q?: Quien): Promise<Respuesta> {
   UUID.parse(d.id);
   const r = await enviarTransferencia(d.id, d.nota);
   if (!r.ok) throw new FallaCampo(r.error, 422);
+  if (q) await avisarEnvio(q, d.id).catch(() => {});
   return { titulo: d.titulo ? `Enviada · ${d.titulo}` : "Transferencia enviada", codigo: await codigoDe("transferencias_animales", d.id), mensaje: "Queda «por recibir» en el módulo de destino hasta que la acepten." };
 }
 async function trasladoRecibir(d: z.infer<typeof ESQUEMAS.traslado_recibir>): Promise<Respuesta> {
@@ -257,7 +269,7 @@ async function trasladoNuevo(q: Quien, d: z.infer<typeof ESQUEMAS.traslado_nuevo
   if ((await idsCamadasAbiertas(q.tenantId, d.sowId)).length) throw new FallaCampo(`La ${cerda.caravana} ya está en Maternidad con su camada.`, 409);
   const abierta = await prisma.transferenciaAnimal.findFirst({ where: { tenantId: q.tenantId, sowId: d.sowId, destino: "MATERNIDAD", estado: { in: ["ORDEN", "EN_CAMINO"] } }, select: { id: true, estado: true } });
   if (abierta?.estado === "EN_CAMINO") throw new FallaCampo(`La ${cerda.caravana} ya fue enviada: falta que Maternidad la reciba.`, 409);
-  if (abierta) return trasladoEnviar({ id: abierta.id, nota: d.nota, titulo: cerda.caravana });
+  if (abierta) return trasladoEnviar({ id: abierta.id, nota: d.nota, titulo: cerda.caravana }, q);
   const estado = (await getGestacionStates(q.tenantId)).find(s => s.sowId === d.sowId);
   const t = await prisma.transferenciaAnimal.create({
     data: { tenantId: q.tenantId, origen: "GESTACION", destino: "MATERNIDAD", categoria: "REPRODUCTORAS", estado: "EN_CAMINO", cantidad: 1, sowId: d.sowId,
@@ -265,6 +277,7 @@ async function trasladoNuevo(q: Quien, d: z.infer<typeof ESQUEMAS.traslado_nuevo
       creadaPor: q.userId, enviadaPor: q.userId, enviadaEn: new Date(), nota: d.nota || null },
     select: { id: true },
   });
+  await avisarEnvio(q, t.id).catch(() => {});
   return {
     titulo: `Enviada a Maternidad · ${cerda.caravana}`, codigo: await codigoDe("transferencias_animales", t.id),
     mensaje: "Queda «por recibir» en Maternidad hasta que la acepten.",
