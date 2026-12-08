@@ -1,5 +1,5 @@
 import { getSession } from "@/lib/auth/config";
-import { getPermisos, puede } from "@/lib/permisos/servidor";
+import { getPermisos, puede, puedeAlguno } from "@/lib/permisos/servidor";
 import { MODULOS_CAMPO, modulosDe } from "@/lib/campo/hoy";
 import { AppCampo } from "@/components/campo/app-campo";
 
@@ -22,6 +22,7 @@ export default async function CampoPage() {
         muerte: puede(permisos, "maternidad.lechones.crear"),
         destete: puede(permisos, "maternidad.destetes.crear"),
         asignar: puede(permisos, "tareas.tareas.asignar"),
+        plantel: puedeAlguno(permisos, ["plantel.animales.ver", "gestacion.servicios.ver", "maternidad.partos.ver"]),
       }}
       soloLectura={!!session?.modoPlataforma}
     />

@@ -10,13 +10,14 @@ import Link from "next/link";
 import {
   IconChecklist, IconCirclePlus, IconClock, IconChevronRight, IconFlame, IconDna2, IconVaccine, IconBowl, IconStethoscope, IconHeartPlus, IconCross, IconArrowsSplit2,
   IconCheck, IconBell, IconBellRinging, IconDownload, IconWifiOff, IconCloudUpload, IconAlertCircle, IconRefresh, IconMessageCircle, IconMicrophone,
-  IconMenu2, IconWorld, IconLogout, IconUsersGroup, IconDots, IconShare2, IconSquarePlus, IconApps,
+  IconMenu2, IconWorld, IconLogout, IconUsersGroup, IconListDetails, IconDots, IconShare2, IconSquarePlus, IconApps,
 } from "@tabler/icons-react";
 import { signOut } from "@/lib/auth/sesion-cliente";
 import { Conversacion, ListaChat, type CanalResumen } from "./chat";
 import { CargarHablando } from "./voz";
 import { FormDestete, FormDiagnostico, FormMuerte, FormParto, type InicialMaternidad } from "./cargas-maternidad";
 import { Repartir } from "./repartir";
+import { Plantel } from "./plantel";
 import type { Entendido } from "@/lib/campo/voz";
 import type { TareaCampo, ModuloCampo } from "@/lib/campo/hoy";
 import { ContextoDatos, FormAlimento, FormCelo, FormServicio, FormTarea, FormVacuna, Hoja, Seccion, cuando, type Cerda, type DatosCampo, type Listo } from "./cargas";
@@ -26,7 +27,7 @@ import "./campo.css";
 type Props = {
   granja: string; nombre: string;
   modulos: { clave: ModuloCampo; etiqueta: string }[];
-  puede: { servicio: boolean; vacuna: boolean; alimento: boolean; tarea: boolean; diagnostico: boolean; parto: boolean; muerte: boolean; destete: boolean; asignar: boolean };
+  puede: { servicio: boolean; vacuna: boolean; alimento: boolean; tarea: boolean; diagnostico: boolean; parto: boolean; muerte: boolean; destete: boolean; asignar: boolean; plantel: boolean };
   soloLectura: boolean;
 };
 type HojaAbierta =
@@ -46,7 +47,7 @@ const hora = (iso: string) => new Intl.DateTimeFormat("es-PY", { hour: "2-digit"
 
 export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props) {
   const [modulo, setModulo] = useState<ModuloCampo | null>(modulos[0]?.clave ?? null);
-  const [vista, setVista] = useState<"hoy" | "cargar" | "chat" | "hechas">("hoy");
+  const [vista, setVista] = useState<"hoy" | "cargar" | "plantel" | "chat" | "hechas">("hoy");
   const [canales, setCanales] = useState<CanalResumen[] | null>(null);
   const [charla, setCharla] = useState<{ canal: string; etiqueta: string } | null>(null);
   const [tareas, setTareas] = useState<{ lista: (TareaCampo & { asignadaA?: string[] })[]; at: string; copia: boolean; jefe: boolean } | null>(null);
@@ -207,11 +208,13 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
         <Cielo />
         <main className="kpc-main" key={`${vista}-${modulo}`}>
           <div>
-            <h1 className="kpc-grande">{vista === "hoy" ? "Hoy" : vista === "cargar" ? "Cargar" : vista === "chat" ? "Chat" : "Hechas"}</h1>
+            <h1 className="kpc-grande">{vista === "hoy" ? "Hoy" : vista === "cargar" ? "Cargar" : vista === "chat" ? "Chat" : vista === "plantel" ? "Plantel" : "Hechas"}</h1>
             {vista === "hoy" && <div className="kpc-fecha" style={{ textTransform: "capitalize" }}>{new Intl.DateTimeFormat("es-PY", { timeZone: "America/Asuncion", weekday: "long", day: "numeric", month: "long" }).format(new Date())} · {nombre}</div>}
           </div>
 
-          {vista === "chat" ? (
+          {vista === "plantel" ? (
+            puede.plantel ? <Plantel /> : <div className="kpc-nota">Tu usuario no tiene permiso para ver el plantel.</div>
+          ) : vista === "chat" ? (
             <ListaChat canales={canales} onAbrir={c => setCharla({ canal: c.canal, etiqueta: c.etiqueta })} />
           ) : !modulo ? (
             <div className="kpc-nota">Tu usuario todavía no tiene un módulo (Gestación, Maternidad, Iniciación o Engorde). Pedile al administrador que te lo habilite en Equipo.</div>
@@ -339,7 +342,7 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
         </main>
 
         <nav className="kpc-tabs" aria-label="Secciones">
-          {([["hoy", "Hoy", IconChecklist, n.atrasado + n.hoy], ["cargar", "Cargar", IconCirclePlus, 0], ["chat", "Chat", IconMessageCircle, sinLeer], ["hechas", "Hechas", IconClock, pendientes]] as const).map(([k, t, Icono, c]) => (
+          {([["hoy", "Hoy", IconChecklist, n.atrasado + n.hoy], ["cargar", "Cargar", IconCirclePlus, 0], ["plantel", "Plantel", IconListDetails, 0], ["chat", "Chat", IconMessageCircle, sinLeer], ["hechas", "Hechas", IconClock, pendientes]] as const).map(([k, t, Icono, c]) => (
             <button key={k} type="button" onClick={() => setVista(k)} aria-current={vista === k ? "page" : undefined}>
               <Icono size={24} stroke={1.4} aria-hidden />{t}
               {c > 0 && <span className="kpc-insignia" style={k === "hechas" ? { color: "var(--c-orange)" } : undefined}>{c > 99 ? "99+" : c}</span>}

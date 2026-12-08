@@ -1,7 +1,7 @@
 "use client";
 // KurPorc Campo · las cargas (celo, servicio, vacuna, alimento, tarea hecha). Cada una en una hoja que sube desde abajo.
 // Todas se guardan con cargar(): con señal se mandan ya; sin señal quedan en el celular y se mandan solas después.
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { IconSearch, IconCheck, IconVaccine } from "@tabler/icons-react";
 import { InputNumero } from "@/components/ui/input-numero";
 import type { TareaCampo, ModuloCampo } from "@/lib/campo/hoy";
@@ -36,15 +36,52 @@ export function Hoja({ titulo, onCerrar, pie, children }: { titulo: string; onCe
     window.addEventListener("keydown", esc);
     return () => { document.body.style.overflow = o; window.removeEventListener("keydown", esc); };
   }, [onCerrar]);
+
+  // Deslizar hacia abajo para cerrar: desde la barrita de arriba, o desde el contenido si ya está arriba del todo
+  const velo = useRef<HTMLDivElement>(null), hoja = useRef<HTMLDivElement>(null), cuerpo = useRef<HTMLDivElement>(null);
+  const arrastre = useRef<{ y0: number; t0: number; dy: number; activo: boolean; desdeBarra: boolean } | null>(null);
+  const mover = (dy: number, animar: boolean) => {
+    const h = hoja.current, v = velo.current;
+    if (!h || !v) return;
+    h.style.transition = v.style.transition = animar ? "transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.28s" : "none";
+    h.style.transform = dy > 0 ? `translateY(${dy}px)` : "";
+    v.style.backgroundColor = dy > 0 ? `rgba(0, 0, 0, ${Math.max(0, 0.12 * (1 - dy / 400))})` : "";
+  };
+  const alTocar = (e: React.TouchEvent) => {
+    const desdeBarra = !!(e.target as HTMLElement).closest(".kpc-hoja-barra") && !(e.target as HTMLElement).closest("button");
+    arrastre.current = { y0: e.touches[0].clientY, t0: Date.now(), dy: 0, activo: false, desdeBarra };
+  };
+  const alMover = (e: React.TouchEvent) => {
+    const a = arrastre.current;
+    if (!a) return;
+    const dy = e.touches[0].clientY - a.y0;
+    if (!a.activo) {
+      // Solo arrastra si va hacia abajo y (empezó en la barra o el contenido está arriba del todo)
+      if (dy > 6 && (a.desdeBarra || (cuerpo.current?.scrollTop ?? 0) <= 0)) a.activo = true;
+      else if (Math.abs(dy) > 6) { arrastre.current = null; return; }
+      else return;
+    }
+    a.dy = Math.max(0, dy);
+    mover(a.dy, false);
+  };
+  const alSoltar = () => {
+    const a = arrastre.current;
+    arrastre.current = null;
+    if (!a?.activo) return;
+    const rapido = a.dy / Math.max(1, Date.now() - a.t0) > 0.6;
+    if (a.dy > 120 || (a.dy > 40 && rapido)) { mover(window.innerHeight, true); setTimeout(onCerrar, 220); }
+    else mover(0, true);
+  };
+
   return (
-    <div className="kpc-velo" onClick={e => { if (e.target === e.currentTarget) onCerrar(); }}>
-      <div className="kpc-hoja" role="dialog" aria-modal="true" aria-label={titulo}>
+    <div className="kpc-velo" ref={velo} onClick={e => { if (e.target === e.currentTarget) onCerrar(); }}>
+      <div className="kpc-hoja" ref={hoja} role="dialog" aria-modal="true" aria-label={titulo} onTouchStart={alTocar} onTouchMove={alMover} onTouchEnd={alSoltar} onTouchCancel={alSoltar}>
         <div className="kpc-hoja-barra">
           <button type="button" className="kpc-link" onClick={onCerrar}>Cancelar</button>
           <h2>{titulo}</h2>
           <span />
         </div>
-        <div className="kpc-hoja-cuerpo"><div>{children}</div></div>
+        <div className="kpc-hoja-cuerpo" ref={cuerpo}><div>{children}</div></div>
         {pie && <div className="kpc-hoja-pie"><div>{pie}</div></div>}
       </div>
     </div>

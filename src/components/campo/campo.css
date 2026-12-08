@@ -109,7 +109,7 @@ button.kpc-fila:active .kpc-tile { transform: translateY(-2px) rotate(-4deg); }
 .kpc-vacio svg { animation: kpc-boya 4s ease-in-out infinite; }
 
 /* Barra de abajo */
-.kpc-tabs { position: fixed; left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 20; max-width: 420px; margin: 0 auto; display: grid; grid-template-columns: repeat(4, 1fr);
+.kpc-tabs { position: fixed; left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 20; max-width: 420px; margin: 0 auto; display: grid; grid-template-columns: repeat(5, 1fr);
   background: var(--c-bar); backdrop-filter: saturate(160%) blur(20px); -webkit-backdrop-filter: saturate(160%) blur(20px); border: 1px solid var(--c-line); border-radius: 22px;
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.06); animation: kpc-sube 0.8s var(--c-ease) 0.2s both; }
 .kpc-tabs button { height: 58px; border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 10.5px; font-weight: 500; color: var(--c-text3); cursor: pointer; position: relative;
@@ -237,3 +237,24 @@ select.kpc-entrada { appearance: none; -webkit-appearance: none; text-align-last
 .kpc-filtros { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px 2px; }
 .kpc-filtros::-webkit-scrollbar { display: none; }
 .kpc-filtros .kpc-chip { flex-shrink: 0; height: 34px; }
+
+/* Plantel: contadores (tocarlos filtra) y tabla de hembras */
+.kpc-contadores { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.kpc-contadores > * { padding: 11px 10px 9px; border: 0; background: none; text-align: left; display: flex; flex-direction: column; gap: 2px; min-width: 0; position: relative; }
+.kpc-contadores > *:not(:nth-child(4n + 1))::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; border-left: 1px solid var(--c-sep); }
+.kpc-contadores > *:nth-child(n + 5) { border-top: 1px solid var(--c-sep); }
+.kpc-contadores button { cursor: pointer; transition: background 0.2s; }
+.kpc-contadores button[aria-pressed="true"] { background: var(--c-fill); }
+.kpc-contadores .kpc-num { font-size: 21px; }
+.kpc-contadores .kpc-num-et { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpc-tabla-h, .kpc-tabla-f { display: grid !important; grid-template-columns: minmax(64px, 1fr) minmax(0, 1.7fr) 44px 16px; gap: 10px; align-items: center; }
+.kpc-tabla-h { padding: 8px 14px 6px 16px; font-size: 11.5px; color: var(--c-text2); border-bottom: 1px solid var(--c-sep); }
+.kpc-tabla-h span:nth-child(3) { text-align: right; }
+.kpc-tabla-f { min-height: 46px !important; padding-top: 8px !important; padding-bottom: 8px !important; }
+.kpc-tabla-car { font-size: 15.5px; font-weight: 600; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+.kpc-tabla-est { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; color: var(--c-text); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpc-tabla-est .kpc-punto { width: 8px; height: 8px; }
+.kpc-tabla-dias { text-align: right; font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
+/* La hoja se arrastra hacia abajo para cerrarla: la barra de arriba es la manija (zona grande para el dedo) */
+.kpc-hoja-barra { touch-action: none; cursor: grab; padding-top: 14px; }
+.kpc-hoja-cuerpo { overscroll-behavior-y: contain; }
