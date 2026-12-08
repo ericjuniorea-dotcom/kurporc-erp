@@ -10,7 +10,8 @@ export async function GET(_req: Request, props: { params: Promise<{ id: string }
   const { id } = await props.params;
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
-  if (!puedeAlguno(await getPermisos(), ["plantel.animales.ver", "gestacion.servicios.ver", "maternidad.partos.ver"])) return NextResponse.json({ error: "No tenés permiso para ver esto" }, { status: 403 });
+  // Ver la ficha (solo lectura): cualquier integrante de la granja
+  if (!(await getPermisos())) return NextResponse.json({ error: "No tenés permiso para ver esto" }, { status: 403 });
   const r = await ciclosDeCerda(session.user.tenantId, id);
   return r ? NextResponse.json(r) : NextResponse.json({ error: "No encontrado" }, { status: 404 });
 }
