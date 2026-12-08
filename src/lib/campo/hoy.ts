@@ -29,6 +29,7 @@ export type AccionCampo =
   | { tipo: "diagnostico"; sowId: string; caravana: string }
   | { tipo: "parto"; sowId: string; caravana: string }
   | { tipo: "destete"; farrowingId: string; caravana: string }
+  | { tipo: "traslados" }
   | { tipo: "tilde"; tareaId: string }
   | { tipo: "web"; href: string };
 
@@ -76,7 +77,7 @@ export async function tareasDelDia(tenantId: string, modulo: ModuloCampo): Promi
     if (a.tipo === "servicio" && a.sowId) out.push({ ...base, grupo: "Servicios y celos", accion: { tipo: "servicio", sowId: a.sowId, caravana } });
     else if (a.tipo === "celo" && a.sowId) out.push({ ...base, grupo: "Servicios y celos", accion: { tipo: "celo", sowId: a.sowId, caravana } });
     else if (a.tipo === "diagnostico" && a.sowId) out.push({ ...base, grupo: "Diagnósticos", accion: { tipo: "diagnostico", sowId: a.sowId, caravana } });
-    else if (a.tipo === "traslado" || a.tipo === "recibir") out.push({ ...base, grupo: "Traslados", accion: { tipo: "web", href: a.tipo === "recibir" ? "/maternidad" : "/gestacion" } });
+    else if (a.tipo === "traslado" || a.tipo === "recibir") out.push({ ...base, grupo: "Traslados", accion: { tipo: "traslados" } });
     else if (a.tipo === "parto" && a.sowId) out.push({ ...base, grupo: "Partos y destetes", accion: { tipo: "parto", sowId: a.sowId, caravana } });
     else if (a.tipo === "destete" && a.id.startsWith("destete-")) out.push({ ...base, grupo: "Partos y destetes", accion: { tipo: "destete", farrowingId: a.id.slice("destete-".length), caravana } });
     else out.push({ ...base, grupo: "Partos y destetes", accion: { tipo: "web", href: "/maternidad?tab=ingreso" } });

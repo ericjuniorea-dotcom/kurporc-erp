@@ -17,6 +17,9 @@ import { POST as postParto } from "@/app/api/farrowing-events/route";
 import { POST as postMuerte } from "@/app/api/farrowing-events/[id]/deaths/route";
 import { POST as postDestete } from "@/app/api/farrowing-events/[id]/weaning/route";
 import { POST as postDiagnostico } from "@/app/api/gestacion/diagnostico-prenez/route";
+// Transferencias: las mismas acciones que la web (enviar, recibir, rechazar)
+import { enviarTransferencia, recibirTransferencia, rechazarTransferencia } from "@/app/acciones/transferencias";
+import { PERMISOS_MODULO } from "@/lib/transferencias/tipos";
 
 export type Respuesta = { titulo: string; codigo: string | null; mensaje?: string; avisos?: string[]; siguiente?: { etiqueta: string; cerda: { id: string; caravana: string } } };
 export class FallaCampo extends Error { constructor(m: string, public status = 400) { super(m); } }
@@ -51,12 +54,17 @@ export const ESQUEMAS = {
     farrowingId: z.string().min(1).max(40), fecha: FECHA, cantidad: z.number().int().min(1).max(30),
     causa: z.enum(["WEAKNESS", "CRUSHING", "DIARRHEA", "DEFICIENT", "DISEASE", "SHELTER", "HYPOTHERMIA", "ACCIDENT", "CONGENITAL", "ELIMINATED", "OTHER"]), nota: z.string().max(300).optional(),
   }),
+  traslado_enviar: z.object({ id: z.string().uuid(), nota: z.string().max(300).optional(), titulo: z.string().max(200).optional() }),
+  traslado_recibir: z.object({ id: z.string().uuid(), cantidad: z.number().int().min(1).max(100_000), peso: z.number().min(0).max(1_000_000).optional(), ubicacion: z.string().max(120).optional(), nota: z.string().max(300).optional(), titulo: z.string().max(200).optional() }),
+  traslado_rechazar: z.object({ id: z.string().uuid(), motivo: z.string().trim().min(3, "Contá por qué no la recibís.").max(300), titulo: z.string().max(200).optional() }),
+  traslado_nuevo: z.object({ sowId: z.string().min(1).max(40), nota: z.string().max(300).optional() }),
   destete: z.object({
     farrowingId: z.string().min(1).max(40), fecha: FECHA, destetados: z.number().int().min(1).max(40), pesoTotal: z.number().positive("Cargá el peso total de la camada.").max(500),
     destino: z.enum(["GESTATION", "CULL", "OTHER"]).default("GESTATION"), condicion: z.enum(["SCORE_1", "SCORE_2", "SCORE_3", "SCORE_4", "SCORE_5"]).optional(), nota: z.string().max(300).optional(),
   }),
 };
 export type TipoCarga = keyof typeof ESQUEMAS;
+const UUID = z.string().uuid("Transferencia inválida.");
 
 export async function registrarCarga(q: Quien, tipo: TipoCarga, datos: unknown): Promise<Respuesta> {
   const p = ESQUEMAS[tipo].safeParse(datos);
@@ -71,6 +79,10 @@ export async function registrarCarga(q: Quien, tipo: TipoCarga, datos: unknown):
     case "parto": return parto(q, p.data as z.infer<typeof ESQUEMAS.parto>);
     case "muerte": return muerte(q, p.data as z.infer<typeof ESQUEMAS.muerte>);
     case "destete": return destete(q, p.data as z.infer<typeof ESQUEMAS.destete>);
+    case "traslado_enviar": return trasladoEnviar(p.data as z.infer<typeof ESQUEMAS.traslado_enviar>);
+    case "traslado_recibir": return trasladoRecibir(p.data as z.infer<typeof ESQUEMAS.traslado_recibir>);
+    case "traslado_rechazar": return trasladoRechazar(p.data as z.infer<typeof ESQUEMAS.traslado_rechazar>);
+    case "traslado_nuevo": return trasladoNuevo(q, p.data as z.infer<typeof ESQUEMAS.traslado_nuevo>);
   }
 }
 
@@ -218,5 +230,44 @@ async function destete(q: Quien, d: z.infer<typeof ESQUEMAS.destete>): Promise<R
   return {
     titulo: `Destete · ${c.caravana}`, codigo: w ? await codigoDe("weaning_events", w.id) : null,
     mensaje: `${d.destetados} lechones${prom ? ` · ${prom.toLocaleString("es-PY", { maximumFractionDigits: 2 })} kg promedio` : ""}${typeof j.lactationDays === "number" ? ` · ${j.lactationDays} días de lactancia` : ""}.${lote ? ` Van al lote ${lote} (Iniciación los tiene que recibir).` : ""}${d.destino === "GESTATION" ? " La madre vuelve a Gestación." : ""}`,
+  };
+}
+
+// ─── Transferencias entre módulos (con aceptación de quien recibe) ─────────────────────────────────────────────
+async function trasladoEnviar(d: z.infer<typeof ESQUEMAS.traslado_enviar>): Promise<Respuesta> {
+  UUID.parse(d.id);
+  const r = await enviarTransferencia(d.id, d.nota);
+  if (!r.ok) throw new FallaCampo(r.error, 422);
+  return { titulo: d.titulo ? `Enviada · ${d.titulo}` : "Transferencia enviada", codigo: await codigoDe("transferencias_animales", d.id), mensaje: "Queda «por recibir» en el módulo de destino hasta que la acepten." };
+}
+async function trasladoRecibir(d: z.infer<typeof ESQUEMAS.traslado_recibir>): Promise<Respuesta> {
+  const r = await recibirTransferencia({ id: d.id, cantidadRecibida: d.cantidad, pesoRecibidoKg: d.peso ?? null, ubicacion: d.ubicacion ?? "", nota: d.nota ?? "" });
+  if (!r.ok) throw new FallaCampo(r.error, 422);
+  return { titulo: d.titulo ? `Recibida · ${d.titulo}` : "Transferencia recibida", codigo: await codigoDe("transferencias_animales", d.id), mensaje: d.ubicacion ? `Quedó en ${d.ubicacion}.` : undefined };
+}
+async function trasladoRechazar(d: z.infer<typeof ESQUEMAS.traslado_rechazar>): Promise<Respuesta> {
+  const r = await rechazarTransferencia(d.id, d.motivo);
+  if (!r.ok) throw new FallaCampo(r.error, 422);
+  return { titulo: d.titulo ? `Rechazada · ${d.titulo}` : "Transferencia rechazada", codigo: await codigoDe("transferencias_animales", d.id), mensaje: `Motivo: ${d.motivo}` };
+}
+/** Gestación manda una reproductora a Maternidad sin esperar la orden automática (si ya tiene una orden, se envía esa). */
+async function trasladoNuevo(q: Quien, d: z.infer<typeof ESQUEMAS.traslado_nuevo>): Promise<Respuesta> {
+  if (!PERMISOS_MODULO.GESTACION.some(c => puede(q.permisos, c))) throw new FallaCampo("No tenés permiso para enviar desde Gestación.", 403);
+  const cerda = await cerdaActiva(q, d.sowId);
+  if ((await idsCamadasAbiertas(q.tenantId, d.sowId)).length) throw new FallaCampo(`La ${cerda.caravana} ya está en Maternidad con su camada.`, 409);
+  const abierta = await prisma.transferenciaAnimal.findFirst({ where: { tenantId: q.tenantId, sowId: d.sowId, destino: "MATERNIDAD", estado: { in: ["ORDEN", "EN_CAMINO"] } }, select: { id: true, estado: true } });
+  if (abierta?.estado === "EN_CAMINO") throw new FallaCampo(`La ${cerda.caravana} ya fue enviada: falta que Maternidad la reciba.`, 409);
+  if (abierta) return trasladoEnviar({ id: abierta.id, nota: d.nota, titulo: cerda.caravana });
+  const estado = (await getGestacionStates(q.tenantId)).find(s => s.sowId === d.sowId);
+  const t = await prisma.transferenciaAnimal.create({
+    data: { tenantId: q.tenantId, origen: "GESTACION", destino: "MATERNIDAD", categoria: "REPRODUCTORAS", estado: "EN_CAMINO", cantidad: 1, sowId: d.sowId,
+      motivo: `Enviada a Maternidad desde KurPorc Campo${estado && estado.estado !== "DISPONIBLE" ? ` · día ${estado.diasDesdeServ} de gestación` : ""}`,
+      creadaPor: q.userId, enviadaPor: q.userId, enviadaEn: new Date(), nota: d.nota || null },
+    select: { id: true },
+  });
+  return {
+    titulo: `Enviada a Maternidad · ${cerda.caravana}`, codigo: await codigoDe("transferencias_animales", t.id),
+    mensaje: "Queda «por recibir» en Maternidad hasta que la acepten.",
+    avisos: estado && estado.estado !== "DISPONIBLE" ? undefined : ["Esta cerda no figura servida ni preñada: revisá que sea la correcta."],
   };
 }
