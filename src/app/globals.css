@@ -664,3 +664,18 @@
 .kp-como-details > summary::-webkit-details-marker { display: none; }
 .kp-como-flecha { display: inline-block; font-size: 15px; line-height: 1; transition: transform 0.2s; }
 .kp-como-details[open] .kp-como-flecha { transform: rotate(90deg); }
+
+/* Ficha de la cerda · Ciclos en pantallas angostas (celular): la línea de tiempo pasa a vertical */
+@media (max-width: 600px) {
+  .kp-ciclos-ancho { min-width: 0 !important; }
+  .kp-ciclo-num { width: 34px !important; font-size: 16px !important; }
+  .kp-ciclo-linea { flex-direction: column !important; align-items: stretch !important; padding: 10px 12px !important; }
+  .kp-ciclo-punto { width: auto !important; flex-direction: row !important; align-items: center !important; text-align: left !important; gap: 10px !important; }
+  .kp-ciclo-punto > span { order: -1; }
+  .kp-ciclo-punto > div { min-height: 0 !important; }
+  .kp-ciclo-fin { padding-left: 16px; }
+  .kp-ciclo-tramo { flex: none !important; min-width: 0 !important; padding: 4px 0 6px 30px !important; margin-left: 21px; align-items: flex-start !important;
+    border-left: 3px var(--tramo-estilo, solid) var(--tramo-color, var(--text-muted)); }
+  .kp-ciclo-tramo, .kp-ciclo-tramo * { text-align: left !important; }
+  .kp-ciclo-raya { display: none; }
+}

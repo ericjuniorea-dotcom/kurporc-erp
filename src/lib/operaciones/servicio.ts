@@ -101,3 +101,14 @@ export async function codigoDe(tabla: string, registroId: string): Promise<strin
   const o = await prisma.operacion.findUnique({ where: { tabla_registroId: { tabla, registroId } }, select: { numero: true } });
   return o ? formatoNumero(o.numero) : null;
 }
+
+/** Las operaciones cargadas hoy (hora de Paraguay), de la persona o de toda la granja. Para «Hechas» de KurPorc Campo. */
+export async function operacionesDeHoy(org: string, p: Permisos, usuarioId: string | null) {
+  const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Asuncion" }).format(new Date());
+  const desde = new Date(`${hoy}T00:00:00-03:00`);
+  const ops = await prisma.operacion.findMany({
+    where: { organizacionId: org, tabla: { in: tablasVisibles(p) }, createdAt: { gte: desde }, ...(usuarioId ? { creadoPor: usuarioId } : {}) },
+    orderBy: [{ createdAt: "desc" }, { numero: "desc" }], take: 300, include: { _count: { select: { cambios: true } } },
+  });
+  return describir(ops);
+}

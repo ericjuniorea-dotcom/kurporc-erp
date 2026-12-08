@@ -1,5 +1,5 @@
 // KurPorc Campo · Plantel: todas las hembras de la granja, en qué fase está cada una y hace cuántos días, y la ficha
-// individual con su historial. El estado sale de los mismos datos que usa Gestación y Maternidad:
+// individual (la misma ficha de la web). El estado sale de los mismos datos que usa Gestación y Maternidad:
 //   · Lactando: tiene una camada abierta en Maternidad → días de lactancia.
 //   · Preñada: su último servicio tiene diagnóstico positivo → días de gestación.
 //   · Servida: servida hace menos de 28 días (todavía no toca el diagnóstico) → días desde el servicio.
@@ -72,54 +72,3 @@ export async function plantelHembras(tenantId: string): Promise<{ resumen: Resum
   };
 }
 
-export type EventoFicha = { fecha: string; tipo: string; texto: string };
-export async function fichaHembra(tenantId: string, sowId: string) {
-  const s = await prisma.sow.findFirst({
-    where: { id: sowId, tenantId },
-    select: {
-      id: true, caravanaCode: true, identCode: true, tattooCode: true, breed: true, geneticLine: true, birthDate: true, entryDate: true, currentParityCount: true, isActive: true,
-      galponAssigned: true, corralAssigned: true, currentWeightKg: true, plantelNotes: true, sourceProvider: true,
-      serviceEvents: { orderBy: { serviceDate: "desc" }, take: 40, select: { serviceDate: true, serviceType: true, boar: { select: { caravanaCode: true, identCode: true } } } },
-      pregnancyChecks: { orderBy: { checkDate: "desc" }, take: 30, select: { checkDate: true, result: true, method: true } },
-      heatRepeats: { orderBy: { repeatDate: "desc" }, take: 30, select: { repeatDate: true } },
-      abortions: { orderBy: { abortionDate: "desc" }, take: 10, select: { abortionDate: true } },
-      farrowings: {
-        orderBy: { startDatetime: "desc" }, take: 20,
-        select: { startDatetime: true, bornAlive: true, bornDead: true, mummified: true, totalLitterWeightKg: true, deaths: { select: { quantity: true } },
-          weaning: { select: { weaningDate: true, pigletsWeaned: true, totalLitterWeightKg: true, lactationDays: true } } },
-      },
-    },
-  });
-  if (!s) return null;
-  const vacunas = await prisma.aplicacionVacuna.findMany({
-    where: { tenantId, anuladaEn: null, evento: { animalId: sowId } }, orderBy: { fechaAplicacion: "desc" }, take: 30,
-    select: { fechaAplicacion: true, vacuna: { select: { nombre: true } } },
-  });
-  const num = (v: unknown) => Number(v ?? 0).toLocaleString("es-PY", { maximumFractionDigits: 1 });
-  const ev: EventoFicha[] = [
-    ...s.serviceEvents.map(x => ({ fecha: x.serviceDate.toISOString(), tipo: "Servicio", texto: `${x.serviceType === "AI" ? "Inseminación" : "Monta"}${x.boar ? ` · verraco ${x.boar.caravanaCode || x.boar.identCode}` : ""}` })),
-    ...s.pregnancyChecks.map(x => ({ fecha: x.checkDate.toISOString(), tipo: "Diagnóstico", texto: x.result === "PREGNANT" ? "Preñada" : x.result === "NOT_PREGNANT" ? "Vacía" : "Dudoso" })),
-    ...s.heatRepeats.map(x => ({ fecha: x.repeatDate.toISOString(), tipo: "Repetición", texto: "Repitió celo" })),
-    ...s.abortions.map(x => ({ fecha: x.abortionDate.toISOString(), tipo: "Aborto", texto: "Aborto" })),
-    ...s.farrowings.flatMap(f => [
-      { fecha: f.startDatetime.toISOString(), tipo: "Parto", texto: `${f.bornAlive} vivos · ${f.bornDead} muertos · ${f.mummified} momificados${Number(f.totalLitterWeightKg) ? ` · ${num(f.totalLitterWeightKg)} kg` : ""}` },
-      ...(f.weaning ? [{ fecha: f.weaning.weaningDate.toISOString(), tipo: "Destete", texto: `${f.weaning.pigletsWeaned} destetados · ${f.weaning.lactationDays} días${Number(f.weaning.totalLitterWeightKg) ? ` · ${num(f.weaning.totalLitterWeightKg)} kg` : ""}` }] : []),
-    ]),
-    ...vacunas.map(x => ({ fecha: x.fechaAplicacion.toISOString(), tipo: "Vacuna", texto: x.vacuna.nombre })),
-  ].sort((a, b) => b.fecha.localeCompare(a.fecha));
-
-  const partos = s.farrowings;
-  const prom = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
-  return {
-    id: s.id, caravana: s.caravanaCode || s.identCode, tatuaje: s.tattooCode, raza: [s.breed, s.geneticLine].filter(Boolean).join(" · ") || null,
-    nacimiento: s.birthDate?.toISOString() ?? null, ingreso: s.entryDate.toISOString(), partos: s.currentParityCount, activa: s.isActive,
-    donde: [s.galponAssigned && `Galpón ${s.galponAssigned}`, s.corralAssigned && `Corral ${s.corralAssigned}`].filter(Boolean).join(" · ") || null,
-    peso: s.currentWeightKg ? Number(s.currentWeightKg) : null, origen: s.sourceProvider, nota: s.plantelNotes,
-    produccion: {
-      vivosPromedio: prom(partos.map(f => f.bornAlive)), totalesPromedio: prom(partos.map(f => f.bornAlive + f.bornDead + f.mummified)),
-      destetadosPromedio: prom(partos.filter(f => f.weaning).map(f => f.weaning!.pigletsWeaned)),
-      lactanciaPromedio: prom(partos.filter(f => f.weaning).map(f => f.weaning!.lactationDays)),
-    },
-    historial: ev,
-  };
-}

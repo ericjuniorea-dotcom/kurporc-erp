@@ -258,3 +258,12 @@ select.kpc-entrada { appearance: none; -webkit-appearance: none; text-align-last
 /* La hoja se arrastra hacia abajo para cerrarla: la barra de arriba es la manija (zona grande para el dedo) */
 .kpc-hoja-barra { touch-action: none; cursor: grab; padding-top: 14px; }
 .kpc-hoja-cuerpo { overscroll-behavior-y: contain; }
+
+/* Ficha de la hembra: la misma de la web, a pantalla completa y adaptada al ancho del celular */
+.kpc-ficha-web { position: fixed; inset: 0; z-index: 45; background: var(--bg-surface); padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
+  animation: kpc-resorte 0.5s var(--c-ease); display: flex; flex-direction: column; }
+.kpc-ficha-web > div { flex: 1; min-height: 0; border-left: 0 !important; }
+.kpc-ficha-web .kp-table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+@media (max-width: 600px) {
+  .kpc-ficha-web [style*="repeat(3, 1fr)"], .kpc-ficha-web [style*="1fr 1fr 1fr 1fr"] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}

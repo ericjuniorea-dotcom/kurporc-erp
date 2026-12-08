@@ -327,16 +327,7 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
                   ))}
                 </Seccion>
               )}
-              <Seccion titulo="Enviadas hoy" pie="Si algo quedó mal, avisá al encargado con el número de operación: se corrige en Operaciones.">
-                {!hechasHoy.length && <div className="kpc-vacio">Todavía no cargaste nada hoy desde este celular.</div>}
-                {hechasHoy.map(e => (
-                  <div key={e.clave} className="kpc-fila" style={{ ["--sep-izq" as string]: "48px" } as React.CSSProperties}>
-                    <IconCheck size={20} stroke={2} style={{ color: "var(--c-green)", flexShrink: 0 }} />
-                    <div className="kpc-fila-cuerpo"><div className="kpc-fila-titulo">{e.titulo}</div><div className="kpc-fila-sub">{hora(e.creada)}</div></div>
-                    {e.respuesta?.codigo && <Link href={`/operaciones/${Number(e.respuesta.codigo.slice(3))}`} className="kpc-fila-fin" style={{ color: "var(--c-accent)", fontWeight: 600 }}>{e.respuesta.codigo}</Link>}
-                  </div>
-                ))}
-              </Seccion>
+              <HechasHoy enviadasAca={hechasHoy.length} />
             </>
           )}
         </main>
@@ -432,6 +423,42 @@ function Opcion({ Icono, titulo, sub, fin, onClick, i = 0 }: { Icono: typeof Ico
       {fin && <span className="kpc-fila-fin">{fin}</span>}
       <IconChevronRight size={17} className="kpc-chev" />
     </button>
+  );
+}
+
+// ─── Hechas hoy (según la base: desde cualquier celular, la web o el bot) ─────
+type OpHoy = { codigo: string; numero: number; titulo: string; detalle: string; modulo: string; quien: string | null; cargada: string; anulada: boolean };
+function HechasHoy({ enviadasAca }: { enviadasAca: number }) {
+  const [quien, setQuien] = useState<"mias" | "todas">("mias");
+  const [filas, setFilas] = useState<{ xs: OpHoy[]; copia: boolean } | null>(null);
+  useEffect(() => {
+    setFilas(null);
+    conCopia<{ filas: OpHoy[] }>(`/api/campo/hechas?quien=${quien}`, `kp-campo-hechas-${quien}`)
+      .then(r => setFilas(r ? { xs: r.datos.filas, copia: r.copia } : { xs: [], copia: true }))
+      .catch(() => setFilas({ xs: [], copia: true }));
+  }, [quien, enviadasAca]);
+  return (
+    <>
+      <div className="kpc-seg" role="tablist" aria-label="De quién">
+        <button type="button" role="tab" aria-selected={quien === "mias"} onClick={() => setQuien("mias")}>Mías</button>
+        <button type="button" role="tab" aria-selected={quien === "todas"} onClick={() => setQuien("todas")}>Toda la granja</button>
+      </div>
+      <Seccion titulo={`Cargadas hoy${filas ? ` · ${filas.xs.length}` : ""}`} pie="Todo lo cargado hoy desde cualquier celular, la web o el bot. Si algo quedó mal, se corrige o se anula en Operaciones con su número.">
+        {!filas && <div className="kpc-vacio">Cargando…</div>}
+        {filas?.copia && <div className="kpc-nota" style={{ margin: 10 }}>Sin señal: es la última copia guardada.</div>}
+        {filas && !filas.xs.length && <div className="kpc-vacio">{quien === "mias" ? "Todavía no cargaste nada hoy." : "Hoy todavía no se cargó nada."}</div>}
+        {filas?.xs.map((o, i) => (
+          <a key={o.numero} href={`/operaciones/${o.numero}`} className="kpc-fila" style={{ ["--sep-izq" as string]: "48px", ["--i" as string]: Math.min(i, 12) } as React.CSSProperties}>
+            {o.anulada ? <IconAlertCircle size={20} stroke={1.8} style={{ color: "var(--c-text3)", flexShrink: 0 }} /> : <IconCheck size={20} stroke={2} style={{ color: "var(--c-green)", flexShrink: 0 }} />}
+            <span className="kpc-fila-cuerpo">
+              <span className="kpc-fila-titulo" style={{ display: "block", textDecoration: o.anulada ? "line-through" : undefined }}>{o.titulo}</span>
+              <span className="kpc-fila-sub">{[hora(o.cargada), o.modulo, quien === "todas" ? o.quien ?? "Sin registro" : null, o.anulada ? "Anulada" : null, o.detalle].filter(Boolean).join(" · ")}</span>
+            </span>
+            <span className="kpc-fila-fin" style={{ color: "var(--c-accent)", fontWeight: 600 }}>{o.codigo}</span>
+          </a>
+        ))}
+      </Seccion>
+    </>
   );
 }
 

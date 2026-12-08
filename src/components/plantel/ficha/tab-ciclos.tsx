@@ -31,7 +31,7 @@ function Punto({ n }: { n: Nodo }) {
   const fin = ["FIN", "HOY", "DESCARTE", "REPETICION", "ABORTO", "VACIA"].includes(n.tipo);
   const [titulo, fecha] = n.arriba.split("\n");
   return (
-    <div style={{ width: fin ? 110 : 96, flexShrink: 0, display: "flex", flexDirection: fin ? "row" : "column", alignItems: "center", gap: fin ? 8 : 4, textAlign: fin ? "left" : "center" }}>
+    <div className={fin ? "kp-ciclo-punto kp-ciclo-fin" : "kp-ciclo-punto"} style={{ width: fin ? 110 : 96, flexShrink: 0, display: "flex", flexDirection: fin ? "row" : "column", alignItems: "center", gap: fin ? 8 : 4, textAlign: fin ? "left" : "center" }}>
       {!fin && <div style={{ fontSize: 11, lineHeight: 1.3, minHeight: 28 }}><strong style={{ color: "var(--text-primary)" }}>{titulo}</strong><br /><span style={{ color: "var(--text-secondary)" }}>{fecha}</span></div>}
       <Circulo n={n} />
       {fin ? (
@@ -47,9 +47,10 @@ function Punto({ n }: { n: Nodo }) {
 
 function Segmento({ t }: { t: Tramo }) {
   return (
-    <div style={{ flex: "1 1 120px", minWidth: 110, display: "flex", flexDirection: "column", alignItems: "center", paddingTop: 30 }}>
+    <div className="kp-ciclo-tramo" style={{ flex: "1 1 120px", minWidth: 110, display: "flex", flexDirection: "column", alignItems: "center", paddingTop: 30,
+      ["--tramo-color" as string]: t.previsto ? "var(--border-strong, var(--border-default))" : color(t.perdida), ["--tramo-estilo" as string]: t.previsto ? "dashed" : "solid" } as React.CSSProperties}>
       <div style={{ fontSize: 12.5, fontWeight: 700, color: t.perdida ? "var(--danger-text)" : "var(--text-primary)", fontVariantNumeric: "tabular-nums" }}>{t.total ? <>{t.dias} <span style={{ fontWeight: 500, color: "var(--text-muted)" }}>de {t.total}</span> días</> : `${t.dias} días`}</div>
-      <div style={{ position: "relative", width: "100%" }}>
+      <div className="kp-ciclo-raya" style={{ position: "relative", width: "100%" }}>
         <div aria-hidden style={{ width: "100%", height: 0, borderTop: `3px ${t.previsto ? "dashed" : "solid"} ${t.previsto ? "var(--border-strong, var(--border-default))" : color(t.perdida)}`, margin: "5px 0" }} />
         {t.marcas?.map(m => (
           <span key={m.texto} title={`${m.texto} · ${m.fecha}`} style={{ position: "absolute", left: `${Math.min(96, m.posicion * 100)}%`, top: -2, width: 2, height: 14, background: m.pasada ? "var(--text-muted)" : "var(--border-strong, var(--text-muted))", transform: "translateX(-1px)" }} />
@@ -90,11 +91,11 @@ export function TabCiclos({ sowId }: { sowId: string }) {
       </div>
       <div style={{ fontSize: 11, color: "var(--text-muted)" }}>En el servicio: cantidad de montas o inseminaciones del celo (en rojo si no terminó en parto). En el parto: nacidos vivos / pérdidas (muertos y momificados), peso medio y duración. En el destete: destetados y peso medio. IDS: días del destete al nuevo servicio.</div>
       <div style={{ overflowX: "auto" }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 640 }}>
+        <div className="kp-ciclos-ancho" style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 640 }}>
           {datos.filas.map((f, i) => (
             <div key={i} style={{ display: "flex", background: "var(--bg-surface)", border: "0.5px solid var(--border-default)", borderRadius: "var(--radius-md)", overflow: "hidden" }}>
-              <div style={{ width: 52, flexShrink: 0, background: "var(--bg-subtle)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, fontWeight: 700, color: "var(--text-primary)" }} title={f.numero === 0 ? "Antes del primer parto" : `Parto ${f.numero}`}>{f.numero}</div>
-              <div style={{ flex: 1, display: "flex", alignItems: "flex-start", padding: "12px 14px" }}>
+              <div className="kp-ciclo-num" style={{ width: 52, flexShrink: 0, background: "var(--bg-subtle)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, fontWeight: 700, color: "var(--text-primary)" }} title={f.numero === 0 ? "Antes del primer parto" : `Parto ${f.numero}`}>{f.numero}</div>
+              <div className="kp-ciclo-linea" style={{ flex: 1, display: "flex", alignItems: "flex-start", padding: "12px 14px" }}>
                 {f.nodos.map((n, j) => (
                   <div key={j} style={{ display: "contents" }}>
                     <Punto n={n} />
