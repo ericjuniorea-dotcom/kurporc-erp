@@ -69,17 +69,18 @@ export function Plantel() {
 
       <Seccion titulo={`${filtro ? (filtro === "Servidas" ? "Servidas" : filtro) : "Todas las hembras"} · ${lista.length.toLocaleString("es-PY")}`}
         pie={lista.length > cuantas ? <button type="button" className="kpc-link" style={{ fontSize: 13.5, padding: "4px 0" }} onClick={() => setCuantas(c => c + POR_PAGINA)}>Ver {Math.min(POR_PAGINA, lista.length - cuantas)} más (quedan {lista.length - cuantas})</button> : undefined}>
-        <div className="kpc-tabla-h"><span>Caravana</span><span>Estado</span><span>Días</span><span /></div>
+        <div className="kpc-tabla-h"><span>Caravana</span><span>{filtro === "Lactando" ? "Lechones (vivos − muertos)" : "Estado"}</span><span>Días</span><span /></div>
         {!lista.length && <div className="kpc-vacio" style={{ padding: 16 }}>No hay hembras con ese filtro.</div>}
         {lista.slice(0, cuantas).map((h, i) => (
           <button key={h.id} type="button" className="kpc-fila kpc-tabla-f" onClick={() => setFicha(h)} style={{ ["--i" as string]: Math.min(i, 12) } as React.CSSProperties} aria-label={`Ficha de ${h.caravana}`}>
             <span className="kpc-tabla-car">{h.caravana}</span>
-            <span className="kpc-tabla-est"><span className="kpc-punto" style={{ color: COLOR[h.estado] }} />{h.estado}</span>
+            <span className="kpc-tabla-est"><span className="kpc-punto" style={{ color: COLOR[h.estado] }} />{h.lechones != null ? <><span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{filtro === "Lactando" ? "" : "Lactando · "}</span><strong className="kpc-tabla-lech">{h.lechones} lechones</strong></> : h.estado}</span>
             <span className="kpc-tabla-dias">{h.dias ?? "—"}</span>
             <IconChevronRight size={16} className="kpc-chev" />
           </button>
         ))}
       </Seccion>
+      {filtro === "Lactando" && <p className="kpc-seccion-pie" style={{ margin: 0 }}>Total con las madres: <strong>{lista.reduce((t, h) => t + (h.lechones ?? 0), 0).toLocaleString("es-PY")} lechones</strong> (nacidos vivos + adoptados − donados − muertos).</p>}
       <p className="kpc-seccion-pie" style={{ margin: 0 }}>Días: de servida, de gestación (preñada), vacía (disponible) o de lactancia. Servida sin confirmar = 28 días o más sin diagnóstico. Tocá un contador para filtrar.</p>
 
       {ficha && <Ficha fila={ficha} onCerrar={() => setFicha(null)} />}

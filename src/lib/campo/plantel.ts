@@ -15,7 +15,7 @@ import { stockCamada } from "@/lib/auditoria/granja";
 const DIA = 86_400_000;
 const dias = (d: Date) => Math.max(0, Math.floor((Date.now() - d.getTime()) / DIA));
 export type EstadoHembra = "Lactando" | "Preñada" | "Servida" | "Servida sin confirmar" | "Disponible" | "Cachorra";
-export type FilaPlantel = { id: string; caravana: string; estado: EstadoHembra; dias: number | null; diasQue: string; partos: number; donde: string | null };
+export type FilaPlantel = { id: string; caravana: string; estado: EstadoHembra; dias: number | null; diasQue: string; partos: number; donde: string | null; lechones?: number };
 export type ResumenPlantel = { stock: number; servidas: number; preñadas: number; disponibles: number; lactando: number; cachorras: number; lechones: number; reproductores: number };
 
 export async function plantelHembras(tenantId: string): Promise<{ resumen: ResumenPlantel; hembras: FilaPlantel[] }> {
@@ -43,7 +43,7 @@ export async function plantelHembras(tenantId: string): Promise<{ resumen: Resum
   const hembras = sows.map((s): FilaPlantel => {
     const base = { id: s.id, caravana: s.caravanaCode || s.identCode, partos: s.currentParityCount, donde: [s.galponAssigned && `Galpón ${s.galponAssigned}`, s.corralAssigned && `Corral ${s.corralAssigned}`].filter(Boolean).join(" · ") || null };
     const c = abierta.get(s.id);
-    if (c) return { ...base, estado: "Lactando", dias: dias(c.startDatetime), diasQue: "de lactancia" };
+    if (c) return { ...base, estado: "Lactando", dias: dias(c.startDatetime), diasQue: "de lactancia", lechones: stockCamada(c) };
     const sv = ultimoServ.get(s.id);
     const destete = ultimoDestete.get(s.id);
     if (sv && !sv.farrowing && (!destete || destete < sv.serviceDate)) {

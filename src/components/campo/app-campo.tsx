@@ -19,6 +19,7 @@ import { FormDestete, FormDiagnostico, FormMuerte, FormParto, type InicialMatern
 import { Repartir } from "./repartir";
 import { Plantel } from "./plantel";
 import { FormTraslados } from "./traslados";
+import { AlimentoMadres } from "./alimento-madres";
 import type { Entendido } from "@/lib/campo/voz";
 import type { TareaCampo, ModuloCampo } from "@/lib/campo/hoy";
 import { ContextoDatos, FormAlimento, FormCelo, FormServicio, FormTarea, FormVacuna, Hoja, Seccion, cuando, type Cerda, type DatosCampo, type Listo } from "./cargas";
@@ -398,7 +399,9 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
         {hoja?.tipo === "servicio" && <FormServicio cerdaInicial={hoja.cerda} tareaId={hoja.tareaId} inicial={hoja.inicial} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "servicio" })} />}
         {hoja?.tipo === "celo" && <FormCelo cerdaInicial={hoja.cerda} tareaId={hoja.tareaId} fechaInicial={hoja.fecha} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "celo" })} />}
         {hoja?.tipo === "vacuna" && <FormVacuna tarea={hoja.tarea} pendientes={vacunas} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "vacuna" })} />}
-        {hoja?.tipo === "alimento" && modulo && <FormAlimento modulo={modulo} inicial={hoja.inicial} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "alimento" })} />}
+        {/* Maternidad: madre por madre, con la fase de los lechones según el protocolo (lo dictado por voz va al formulario simple) */}
+        {hoja?.tipo === "alimento" && modulo === "MATERNIDAD" && !hoja.inicial && <AlimentoMadres onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "alimento" })} />}
+        {hoja?.tipo === "alimento" && modulo && (modulo !== "MATERNIDAD" || hoja.inicial) && <FormAlimento modulo={modulo} inicial={hoja.inicial} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "alimento" })} />}
         {hoja?.tipo === "diagnostico" && <FormDiagnostico cerdaInicial={hoja.cerda} tareaId={hoja.tareaId} inicial={hoja.inicial} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "diagnostico" })} />}
         {hoja?.tipo === "parto" && <FormParto cerdaInicial={hoja.cerda} tareaId={hoja.tareaId} inicial={hoja.inicial} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "parto" })} />}
         {hoja?.tipo === "muerte" && <FormMuerte farrowingInicial={hoja.farrowingId} inicial={hoja.inicial} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "muerte" })} />}

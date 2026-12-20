@@ -267,3 +267,8 @@ select.kpc-entrada { appearance: none; -webkit-appearance: none; text-align-last
 @media (max-width: 600px) {
   .kpc-ficha-web [style*="repeat(3, 1fr)"], .kpc-ficha-web [style*="1fr 1fr 1fr 1fr"] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
 }
+.kpc-tabla-lech { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Barra de avance de una fase de alimentación (verde, se llena) */
+.kpc-barra { display: block; height: 4px; border-radius: 99px; background: var(--c-fill); overflow: hidden; margin-top: 6px; }
+.kpc-barra > span { display: block; height: 100%; border-radius: 99px; background: var(--c-green); transition: width 0.6s var(--c-ease); }
+.kpc-barra-grande { height: 8px; margin-top: 0; }
