@@ -26,7 +26,10 @@ export async function GET(request: NextRequest) {
         await supabase.auth.signOut();
         return NextResponse.redirect(`${origin}/login?error=inactiva`);
       }
-      const proveedor = data.user.app_metadata?.provider ?? "email";
+      // Con qué entró ahora: la identidad usada más recientemente. app_metadata.provider es la PRIMERA con la que se
+      // creó la cuenta: una cuenta creada con correo que entra con Google quedaba anotada como «email».
+      const ultima = [...(data.user.identities ?? [])].sort((a, b) => (b.last_sign_in_at ?? "").localeCompare(a.last_sign_in_at ?? ""))[0];
+      const proveedor = ultima?.provider ?? data.user.app_metadata?.provider ?? "email";
       // Tildó la casilla en /login antes de "Continuar con Google": se guarda la aceptación
       if (u && searchParams.get("acepto") === "1") {
         const pendientes = await pendientesPersona(u.id);
