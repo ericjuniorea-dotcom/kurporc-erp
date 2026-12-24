@@ -1,7 +1,7 @@
 "use client";
 import { diaCalendario } from "@/lib/fecha-dia";
 import { useState, useEffect, useCallback } from "react";
-import { IconCheck, IconLoader2, IconRefresh } from "@tabler/icons-react";
+import { IconCheck, IconLoader2, IconRefresh, IconSearch } from "@tabler/icons-react";
 
 interface Pendiente {
   serviceEventId:    string;
@@ -31,6 +31,7 @@ export function ConfirmacionPrenez() {
   const [reproductor,  setReproductor]  = useState("");
   const [saving,       setSaving]       = useState(false);
   const [msg,          setMsg]          = useState<{ tipo: "ok" | "err"; texto: string } | null>(null);
+  const [buscar,       setBuscar]       = useState("");
 
   const load = useCallback(() => {
     setLoading(true);
@@ -114,9 +115,12 @@ export function ConfirmacionPrenez() {
     setSaving(false);
   }
 
-  const urgentes   = pendientes.filter(p => p.diasVencimiento > 7);
-  const normales   = pendientes.filter(p => p.diasVencimiento >= 0 && p.diasVencimiento <= 7);
-  const proximas   = pendientes.filter(p => p.diasVencimiento < 0);
+  // Filtro por caravana (alcanza con una parte del número)
+  const q = buscar.trim().toLowerCase();
+  const visibles   = q ? pendientes.filter(p => (p.identCode ?? "").toLowerCase().includes(q)) : pendientes;
+  const urgentes   = visibles.filter(p => p.diasVencimiento > 7);
+  const normales   = visibles.filter(p => p.diasVencimiento >= 0 && p.diasVencimiento <= 7);
+  const proximas   = visibles.filter(p => p.diasVencimiento < 0);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -129,6 +133,16 @@ export function ConfirmacionPrenez() {
           </div>
         </div>
         <button className="btn" onClick={load} title="Actualizar"><IconRefresh size={13} /></button>
+      </div>
+
+      {/* Buscar por caravana */}
+      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        <div style={{ position: "relative", flex: "1 1 240px", maxWidth: 360 }}>
+          <IconSearch size={14} aria-hidden style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--text-muted)" }} />
+          <input className="kp-input" type="search" inputMode="numeric" autoComplete="off" placeholder="Buscar caravana" aria-label="Buscar caravana"
+            value={buscar} onChange={e => setBuscar(e.target.value)} style={{ paddingLeft: 30 }} />
+        </div>
+        {q && <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>{visibles.length} de {pendientes.length} cerdas</span>}
       </div>
 
       {msg && (
@@ -155,6 +169,10 @@ export function ConfirmacionPrenez() {
           ) : pendientes.length === 0 ? (
             <div style={{ textAlign: "center", padding: "32px 0", fontSize: 12, color: "var(--text-muted)" }}>
               Sin diagnósticos pendientes
+            </div>
+          ) : visibles.length === 0 ? (
+            <div style={{ textAlign: "center", padding: "32px 0", fontSize: 12, color: "var(--text-muted)" }}>
+              Ninguna cerda servida con la caravana «{buscar.trim()}».
             </div>
           ) : (
             <>
