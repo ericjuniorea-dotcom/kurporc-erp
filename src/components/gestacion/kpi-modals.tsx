@@ -1,4 +1,5 @@
 "use client";
+import { diaCalendario } from "@/lib/fecha-dia";
 import { useState, useEffect, useMemo } from "react";
 import {
   IconX, IconLoader2, IconSearch, IconHeartbeat, IconHeart,
@@ -8,16 +9,17 @@ import {
 import { ModalAccionDisponible, type DisponibleSow } from "./modal-accion-disponible";
 
 import { CaravanaFicha } from "@/components/plantel/caravana-ficha";
+import { NumeroOp, useNumerosOp } from "@/components/operaciones/numero-op";
 /* ─── Types ──────────────────────────────────────────────────────── */
 
 interface PrenadaDetail {
-  sowId: string; caravana: string; ubicacion: string;
+  sowId: string; serviceEventId?: string; caravana: string; ubicacion: string;
   galpon: string; corral: string;
   diasGestacion: number; fechaPartoProyectada: string;
 }
 
 interface ServidaDetail {
-  sowId: string; caravana: string; ubicacion: string;
+  sowId: string; serviceEventId?: string; caravana: string; ubicacion: string;
   serviceDate: string; diasDesdeServicio: number;
   fechaConfirmacionCelo: string; fechaEcografia: string;
   diagnostico: string | null;
@@ -37,7 +39,7 @@ interface DisponibleDetail {
 /* ─── Shared helpers ─────────────────────────────────────────────── */
 
 function fmtDate(iso: string) {
-  return new Date(iso).toLocaleDateString("es-PY", {
+  return diaCalendario(iso).toLocaleDateString("es-PY", {
     day: "2-digit", month: "2-digit", year: "numeric",
   });
 }
@@ -182,6 +184,7 @@ export function PrenadasModal({ onClose }: { onClose: () => void }) {
   const [galponFilt, setGalponFilt] = useState("");
   const [sortKey,    setSortKey]    = useState<"dias" | "fecha">("dias");
   const [sortAsc,    setSortAsc]    = useState(false);
+  const opsPrenadas = useNumerosOp("service_events", data.map(d => d.serviceEventId));
 
   useEffect(() => {
     fetch("/api/gestacion/prenadas-detail")
@@ -230,6 +233,7 @@ export function PrenadasModal({ onClose }: { onClose: () => void }) {
             <thead>
               <tr>
                 <th>Caravana</th>
+                <th>Servicio</th>
                 <th>Ubicación</th>
                 <th>Días gestación</th>
                 <th>Fecha prevista de parto</th>
@@ -242,6 +246,7 @@ export function PrenadasModal({ onClose }: { onClose: () => void }) {
                 return (
                   <tr key={row.sowId}>
                     <td style={{ fontWeight: 600 }}><CaravanaFicha sowId={row.sowId} caravana={row.caravana} /></td>
+                    <td><NumeroOp numero={row.serviceEventId ? opsPrenadas[row.serviceEventId] : null} /></td>
                     <td style={{ fontSize: 11, color: "var(--text-muted)" }}>{row.ubicacion}</td>
                     <td>
                       <span style={{ fontWeight: 600, color: diasAlerta(row.diasGestacion) }}>
@@ -284,6 +289,7 @@ export function ServidasModal({ onClose }: { onClose: () => void }) {
   const [loading,    setLoading]    = useState(true);
   const [search,     setSearch]     = useState("");
   const [galponFilt, setGalponFilt] = useState("");
+  const opsServidas = useNumerosOp("service_events", data.map(d => d.serviceEventId));
 
   useEffect(() => {
     fetch("/api/gestacion/servidas-detail")
@@ -347,6 +353,7 @@ export function ServidasModal({ onClose }: { onClose: () => void }) {
             <thead>
               <tr>
                 <th>Caravana</th>
+                <th>Servicio</th>
                 <th>Ubicación</th>
                 <th>Fecha servicio</th>
                 <th>Días</th>
@@ -363,6 +370,7 @@ export function ServidasModal({ onClose }: { onClose: () => void }) {
                 return (
                   <tr key={row.sowId}>
                     <td style={{ fontWeight: 600 }}><CaravanaFicha sowId={row.sowId} caravana={row.caravana} /></td>
+                    <td><NumeroOp numero={row.serviceEventId ? opsServidas[row.serviceEventId] : null} /></td>
                     <td style={{ fontSize: 11, color: "var(--text-muted)" }}>{row.ubicacion}</td>
                     <td style={{ fontSize: 11 }}>{fmtDate(row.serviceDate)}</td>
                     <td style={{ fontWeight: 500 }}>{row.diasDesdeServicio}d</td>

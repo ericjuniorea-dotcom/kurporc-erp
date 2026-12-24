@@ -1,4 +1,5 @@
 "use client";
+import { diaCalendario } from "@/lib/fecha-dia";
 import { useState, useEffect, useCallback } from "react";
 import { useSession, usePermisos } from "@/lib/auth/sesion-cliente";
 import {
@@ -67,7 +68,7 @@ const ESTADO_COLOR: Record<Estado, string> = {
 };
 
 function fmtDate(iso: string) {
-  return new Date(iso).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return diaCalendario(iso).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 function StageChip({ label, done, pending, sub }: { label: string; done: boolean; pending: boolean; sub?: string }) {

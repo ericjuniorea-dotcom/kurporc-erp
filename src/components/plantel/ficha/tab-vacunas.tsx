@@ -1,4 +1,5 @@
 "use client";
+import { diaCalendario } from "@/lib/fecha-dia";
 import { Fragment, useState, useEffect, useCallback } from "react";
 import { IconLoader2, IconShieldCheck, IconShieldX, IconShieldExclamation, IconVaccine, IconX } from "@tabler/icons-react";
 import { ProximasProtocolo, type ProximaVacuna } from "./proximas-protocolo";
@@ -19,7 +20,7 @@ interface VacunaCarnet {
 
 function fmtDate(d: string | null | undefined) {
   if (!d) return "—";
-  return new Date(d).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", year: "2-digit" });
+  return diaCalendario(d).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", year: "2-digit" });
 }
 
 function todayStr() { return new Date().toISOString().split("T")[0]; }

@@ -1,4 +1,5 @@
 "use client";
+import { diaCalendario } from "@/lib/fecha-dia";
 import { useState } from "react";
 import { IconDeviceFloppy, IconLoader2, IconEdit } from "@tabler/icons-react";
 
@@ -34,7 +35,7 @@ interface Props {
 
 function fmtDate(d: string | null | undefined) {
   if (!d) return "—";
-  return new Date(d).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return diaCalendario(d).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {

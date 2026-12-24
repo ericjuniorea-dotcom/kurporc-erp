@@ -1,5 +1,6 @@
 "use client";
 
+import { diaCalendario } from "@/lib/fecha-dia";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -116,7 +117,7 @@ export function BatchCard({ batch, canEdit, onRefresh }: Props) {
         ...r,
         avgWeightKg: Number(r.avgWeightKg),
         dailyGainKg: r.dailyGainKg != null ? Number(r.dailyGainKg) : null,
-        date: new Date(r.recordDate).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit" }),
+        date: diaCalendario(r.recordDate).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit" }),
       })));
       setLoadingChart(false);
     }
@@ -203,7 +204,7 @@ export function BatchCard({ batch, canEdit, onRefresh }: Props) {
               <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
                 {batch.currentCount} animales
                 {batch.pen && ` · Corral ${batch.pen.number} — ${batch.pen.location.name}`}
-                {" · "}Ingreso: {new Date(batch.entryDate).toLocaleDateString("es-PY")}
+                {" · "}Ingreso: {diaCalendario(batch.entryDate).toLocaleDateString("es-PY")}
               </div>
             </div>
           </div>
@@ -283,7 +284,7 @@ export function BatchCard({ batch, canEdit, onRefresh }: Props) {
                   <tbody>
                     {[...chartData].reverse().map((r) => (
                       <tr key={r.id}>
-                        <td>{new Date(r.recordDate).toLocaleDateString("es-PY")}</td>
+                        <td>{diaCalendario(r.recordDate).toLocaleDateString("es-PY")}</td>
                         <td style={{ textAlign: "right", fontFamily: "monospace" }}>{r.animalCount}</td>
                         <td style={{ textAlign: "right", fontFamily: "monospace" }}>{Number(r.avgWeightKg).toFixed(2)} kg</td>
                         <td style={{

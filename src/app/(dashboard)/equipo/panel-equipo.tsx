@@ -1,5 +1,6 @@
 "use client";
 // Pantalla de Equipo (Fase 7.1–7.2).
+import { diaCalendario } from "@/lib/fecha-dia";
 import { useMemo, useState, useTransition } from "react";
 import { IconBrandWhatsapp, IconCopy, IconLoader2, IconUserPlus, IconX } from "@tabler/icons-react";
 import { Aviso } from "@/components/auth/marco-auth";
@@ -32,7 +33,7 @@ type Props = {
 };
 
 const tarjeta: React.CSSProperties = { background: "var(--bg-surface)", border: "0.5px solid var(--border-default)", borderRadius: "var(--radius-lg)" };
-const fecha = (iso: string | null) => iso ? new Date(iso).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", year: "numeric" }) : "—";
+const fecha = (iso: string | null) => iso ? diaCalendario(iso).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", year: "numeric" }) : "—";
 const gs = (v: string | null) => v === null ? "Sin límite" : v === "0" ? "Requiere aprobación" : `Gs ${Number(v).toLocaleString("es-PY")}`;
 
 function copiar(texto: string) { navigator.clipboard?.writeText(texto).catch(() => {}); }

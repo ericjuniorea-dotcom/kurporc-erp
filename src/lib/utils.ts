@@ -1,3 +1,4 @@
+import { diaCalendario } from "@/lib/fecha-dia";
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 
@@ -7,7 +8,7 @@ export function cn(...inputs: ClassValue[]) {
 
 export function formatDate(date: Date | string | null | undefined): string {
   if (!date) return "—";
-  return new Date(date).toLocaleDateString("es-PY", {
+  return diaCalendario(date).toLocaleDateString("es-PY", {
     day:   "2-digit",
     month: "2-digit",
     year:  "numeric",

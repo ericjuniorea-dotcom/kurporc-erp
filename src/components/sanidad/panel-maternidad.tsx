@@ -1,4 +1,5 @@
 "use client";
+import { diaCalendario } from "@/lib/fecha-dia";
 import { useState, useEffect, useCallback } from "react";
 import { IconPlus, IconLoader2, IconX, IconAlertTriangle } from "@tabler/icons-react";
 
@@ -27,7 +28,7 @@ interface Registro {
 interface CamadaOption { id: string; label: string; bornAlive: number }
 
 function fmtDate(iso: string) {
-  return new Date(iso).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return diaCalendario(iso).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 export function PanelMaternidadSanidad() {

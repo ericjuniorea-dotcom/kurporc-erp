@@ -5,6 +5,7 @@
 // Lechones: cada balanceado es una fase con meta = lechones vivos × kg por lechón; la barra muestra lo consumido
 // desde el parto y, al llegar, avisa que hay que pasar al siguiente (si muere un lechón, la meta baja sola).
 import { useCallback, useEffect, useState, useTransition } from "react";
+import { NumeroOp, useNumerosOp } from "@/components/operaciones/numero-op";
 import { IconArrowRight, IconCheck, IconChevronDown, IconCircleCheck, IconChevronUp, IconLoader2, IconX } from "@tabler/icons-react";
 import { anularConsumo, registrarConsumo, type nutricionDia } from "@/app/acciones/nutricion";
 import { leerDia } from "@/lib/nutricion/cliente";
@@ -106,6 +107,8 @@ function Cargas({ regs, onCambio }: { regs: Reg[]; onCambio: () => void }) {
   const [abierto, setAbierto] = useState(false);
   const [pendiente, iniciar] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
+  // Número de operación de cada carga (se piden al desplegar la lista)
+  const ops = useNumerosOp("feed_records", abierto ? regs.map(r => r.id) : []);
   if (regs.length === 0) return <span style={{ fontSize: 11, color: "var(--text-muted)" }}>Sin cargas este día</span>;
   const vigentes = regs.filter(r => !r.anulado);
   const ultima = vigentes[vigentes.length - 1];
@@ -139,7 +142,7 @@ El balanceado vuelve al inventario y queda registrado quién la anuló.
         <ul style={{ listStyle: "none", margin: 0, padding: "4px 0 0", display: "flex", flexDirection: "column", gap: 2, borderTop: "0.5px dashed var(--border-default)" }}>
           {[...regs].reverse().map(r => (
             <li key={r.id} style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", color: r.anulado ? "var(--text-muted)" : "var(--text-secondary)", fontVariantNumeric: "tabular-nums" }}>
-              <span style={{ textDecoration: r.anulado ? "line-through" : "none", display: "inline-flex", gap: 6 }}><span>{hora(r.hora)}</span><span>· {kg(r.kg)}</span>{r.costoGs > 0 && <span>· {gs(r.costoGs)}</span>}<span>· {r.quien ?? "—"}</span></span>
+              <NumeroOp numero={ops[r.id]} chico /><span style={{ textDecoration: r.anulado ? "line-through" : "none", display: "inline-flex", gap: 6 }}><span>{hora(r.hora)}</span><span>· {kg(r.kg)}</span>{r.costoGs > 0 && <span>· {gs(r.costoGs)}</span>}<span>· {r.quien ?? "—"}</span></span>
               {r.anulado && <span style={{ color: "var(--danger-text)" }}>Anulada{r.anulado.quien ? ` por ${r.anulado.quien}` : ""} · {hora(r.anulado.cuando)}{r.anulado.motivo ? ` · «${r.anulado.motivo}»` : ""}</span>}
               {r.puedeAnular && (
                 <button type="button" disabled={pendiente} onClick={() => anular(r)} aria-label={`Anular la carga de las ${hora(r.hora)}`} title="Anular esta carga"

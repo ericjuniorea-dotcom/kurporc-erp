@@ -1,4 +1,5 @@
 "use client";
+import { diaCalendario } from "@/lib/fecha-dia";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -186,7 +187,7 @@ export function FormNuevoParto() {
               <option value="">Sin vincular</option>
               {sowServices.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.serviceBatch.weekLabel} · {s.serviceType} · {new Date(s.serviceDate).toLocaleDateString("es-PY")}
+                  {s.serviceBatch.weekLabel} · {s.serviceType} · {diaCalendario(s.serviceDate).toLocaleDateString("es-PY")}
                 </option>
               ))}
             </select>

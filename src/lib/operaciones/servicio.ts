@@ -19,7 +19,10 @@ export function puedeCorregir(p: Permisos, g: Grupo) {
 }
 const tablasVisibles = (p: Permisos) => Object.entries(DEFINICIONES).filter(([, d]) => puedeVer(p, d.grupo)).map(([t]) => t);
 
-export type FiltrosOp = { q?: string; modulo?: string; desde?: string; hasta?: string; pagina?: number };
+export const ORDENES_OP = { fecha_desc: "Fecha: más nueva primero", fecha_asc: "Fecha: más vieja primero", carga_desc: "Cargada: más reciente primero", carga_asc: "Cargada: más antigua primero" } as const;
+export type OrdenOp = keyof typeof ORDENES_OP;
+export const esOrdenOp = (x: unknown): x is OrdenOp => typeof x === "string" && x in ORDENES_OP;
+export type FiltrosOp = { q?: string; modulo?: string; desde?: string; hasta?: string; pagina?: number; orden?: OrdenOp };
 const POR_PAGINA = 40;
 
 export async function listarOperaciones(org: string, p: Permisos, f: FiltrosOp) {
@@ -33,7 +36,9 @@ export async function listarOperaciones(org: string, p: Permisos, f: FiltrosOp) 
     ...(f.desde || f.hasta ? { fecha: { ...(f.desde ? { gte: new Date(`${f.desde}T00:00:00Z`) } : {}), ...(f.hasta ? { lt: new Date(new Date(`${f.hasta}T00:00:00Z`).getTime() + 86_400_000) } : {}) } } : {}),
   };
   const pagina = Math.max(0, f.pagina ?? 0);
-  const orden = [{ fecha: "desc" as const }, { numero: "desc" as const }];
+  // Fecha de la operación (la que se cargó: día del servicio, del parto…) o momento en que se cargó; el número desempata
+  const dir = f.orden?.endsWith("_asc") ? ("asc" as const) : ("desc" as const);
+  const orden = f.orden?.startsWith("carga") ? [{ createdAt: dir }, { numero: dir }] : [{ fecha: { sort: dir, nulls: "last" as const } }, { numero: dir }];
   const inc = { _count: { select: { cambios: true } } };
   if (!q) {
     const [ops, total] = await Promise.all([prisma.operacion.findMany({ where: base, orderBy: orden, skip: pagina * POR_PAGINA, take: POR_PAGINA, include: inc }), prisma.operacion.count({ where: base })]);

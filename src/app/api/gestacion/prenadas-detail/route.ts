@@ -35,6 +35,7 @@ export async function GET() {
     const corral    = sow?.corralAssigned ?? "";
     return {
       sowId:               s.sowId,
+      serviceEventId:      s.serviceEventId,
       caravana:            sow?.caravanaCode ?? sow?.identCode ?? s.sowId,
       ubicacion:           [galpon, corral].filter(Boolean).join(" – ") || "—",
       galpon,

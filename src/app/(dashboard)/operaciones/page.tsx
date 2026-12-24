@@ -4,7 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/config";
 import { getPermisos } from "@/lib/permisos/servidor";
-import { listarOperaciones, puedeVer } from "@/lib/operaciones/servicio";
+import { esOrdenOp, listarOperaciones, ORDENES_OP, puedeVer, type OrdenOp } from "@/lib/operaciones/servicio";
 import { TopbarOperaciones } from "./topbar";
 
 export const dynamic = "force-dynamic";
@@ -23,9 +23,16 @@ export default async function OperacionesPage({ searchParams }: { searchParams: 
   // «OP-1234» va directo a la operación; un número solo busca la operación y todo lo que lo mencione (caravana, lote…)
   const conPrefijo = /^op-?0*(\d{1,7})$/i.exec((sp.q ?? "").trim())?.[1];
   if (conPrefijo) redirect(`/operaciones/${Number(conPrefijo)}`);
-  const r = await listarOperaciones(session.user.tenantId, permisos, { q: sp.q, modulo: sp.modulo, desde: sp.desde, hasta: sp.hasta, pagina });
+  const orden: OrdenOp = esOrdenOp(sp.orden) ? sp.orden : "fecha_desc";
+  const r = await listarOperaciones(session.user.tenantId, permisos, { q: sp.q, modulo: sp.modulo, desde: sp.desde, hasta: sp.hasta, pagina, orden });
   const paginas = Math.max(1, Math.ceil(r.total / r.porPagina));
-  const qs = (p: number) => new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(sp.modulo ? { modulo: sp.modulo } : {}), ...(sp.desde ? { desde: sp.desde } : {}), ...(sp.hasta ? { hasta: sp.hasta } : {}), pagina: String(p) }).toString();
+  const qs = (p: number) => new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(sp.modulo ? { modulo: sp.modulo } : {}), ...(sp.desde ? { desde: sp.desde } : {}), ...(sp.hasta ? { hasta: sp.hasta } : {}), ...(orden !== "fecha_desc" ? { orden } : {}), pagina: String(p) }).toString();
+  // Tocar el título de la columna ordena por ella; tocarlo de nuevo invierte el orden
+  const ordenarPor = (campo: "fecha" | "carga") => {
+    const nuevo: OrdenOp = orden === `${campo}_desc` ? `${campo}_asc` : `${campo}_desc`;
+    return `/operaciones?${new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(sp.modulo ? { modulo: sp.modulo } : {}), ...(sp.desde ? { desde: sp.desde } : {}), ...(sp.hasta ? { hasta: sp.hasta } : {}), orden: nuevo }).toString()}`;
+  };
+  const flecha = (campo: "fecha" | "carga") => (orden === `${campo}_desc` ? " ↓" : orden === `${campo}_asc` ? " ↑" : "");
 
   return (
     <>
@@ -44,13 +51,20 @@ export default async function OperacionesPage({ searchParams }: { searchParams: 
             </select></label>
           <label style={{ flex: "1 1 130px" }}><span className="kp-label">Desde</span><input className="kp-input" type="date" name="desde" defaultValue={sp.desde ?? ""} /></label>
           <label style={{ flex: "1 1 130px" }}><span className="kp-label">Hasta</span><input className="kp-input" type="date" name="hasta" defaultValue={sp.hasta ?? ""} /></label>
+          <label style={{ flex: "1 1 200px" }}><span className="kp-label">Ordenar</span>
+            <select className="kp-input" name="orden" defaultValue={orden}>
+              {Object.entries(ORDENES_OP).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+            </select></label>
           <button type="submit" className="btn btn-primary" style={{ height: 36 }}>Buscar</button>
-          {(sp.q || sp.modulo || sp.desde || sp.hasta) && <Link href="/operaciones" className="btn" style={{ height: 36 }}>Limpiar</Link>}
+          {(sp.q || sp.modulo || sp.desde || sp.hasta || sp.orden) && <Link href="/operaciones" className="btn" style={{ height: 36 }}>Limpiar</Link>}
         </form>
 
         <section style={{ ...tarjeta, overflowX: "auto" }}>
           <table className="kp-table" style={{ minWidth: 760 }}>
-            <thead><tr><th>Nº</th><th>Fecha</th><th>Módulo</th><th>Operación</th><th>Cargó</th><th></th></tr></thead>
+            <thead><tr><th>Nº</th>
+              <th><Link href={ordenarPor("fecha")} style={{ color: "inherit" }} title="Ordenar por la fecha de la operación">Fecha{flecha("fecha")}</Link></th>
+              <th>Módulo</th><th>Operación</th>
+              <th><Link href={ordenarPor("carga")} style={{ color: "inherit" }} title="Ordenar por cuándo se cargó">Cargó{flecha("carga")}</Link></th><th></th></tr></thead>
             <tbody>
               {r.filas.map(f => (
                 <tr key={f.numero} style={{ opacity: f.anulada ? 0.55 : 1, background: r.exacto === f.numero ? "var(--info-subtle)" : undefined }}>

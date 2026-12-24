@@ -1,4 +1,5 @@
 "use client";
+import { diaCalendario } from "@/lib/fecha-dia";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Topbar } from "@/components/layout/topbar";
 import {
@@ -202,7 +203,7 @@ function EventoRow({ evento, lotesDisp, onApplied }: {
               <span>{evento.vacuna.enfermedad}</span>
               {evento.targetLabel && <span>· {evento.targetLabel}</span>}
               <span>· {SECTOR_LABEL[evento.sector] ?? evento.sector}</span>
-              <span>· {new Date(evento.fecha).toLocaleDateString("es-PY")}</span>
+              <span>· {diaCalendario(evento.fecha).toLocaleDateString("es-PY")}</span>
               <span>· {evento.dosisNecesarias} dosis ({evento.vacuna.dosisMl}ml/d)</span>
             </div>
           </div>
@@ -251,7 +252,7 @@ function EventoRow({ evento, lotesDisp, onApplied }: {
                 <option value="">— Sin especificar —</option>
                 {lotesFiltrados.map(l => (
                   <option key={l.id} value={l.id}>
-                    {l.numeroLote} ({l.cantidadActual} dosis · Vence {new Date(l.fechaVencimiento).toLocaleDateString("es-PY")}{l.abierto ? " · Abierto" : ""})
+                    {l.numeroLote} ({l.cantidadActual} dosis · Vence {diaCalendario(l.fechaVencimiento).toLocaleDateString("es-PY")}{l.abierto ? " · Abierto" : ""})
                   </option>
                 ))}
               </select>
@@ -660,7 +661,7 @@ export default function SanidadPage() {
                         <div>
                           <div style={{ fontSize: 12, fontWeight: 500, color: "var(--text-primary)" }}>{l.vacuna.nombre} — {l.numeroLote}</div>
                           <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 1 }}>
-                            {l.cantidadActual}/{l.cantidadInicial} dosis · Vence {new Date(l.fechaVencimiento).toLocaleDateString("es-PY")}
+                            {l.cantidadActual}/{l.cantidadInicial} dosis · Vence {diaCalendario(l.fechaVencimiento).toLocaleDateString("es-PY")}
                             {l.proveedor && ` · ${l.proveedor}`}
                           </div>
                         </div>

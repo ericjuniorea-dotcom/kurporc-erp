@@ -1,4 +1,5 @@
 "use client";
+import { diaCalendario } from "@/lib/fecha-dia";
 import { useState, useEffect, useCallback } from "react";
 import { IconPlus, IconSearch, IconAlertCircle, IconLoader2 } from "@tabler/icons-react";
 import { InputNumero } from "@/components/ui/input-numero";
@@ -33,7 +34,7 @@ function lotStatus(lot: SemenLot): { label: string; cls: string } {
 
 function fmtDate(d: string | null): string {
   if (!d) return "—";
-  return new Date(d).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return diaCalendario(d).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 function fmtGs(v: string | null): string {

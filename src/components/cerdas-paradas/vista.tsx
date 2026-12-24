@@ -1,4 +1,5 @@
 // Fase 10 · Pantalla "Cerdas paradas" (servidor). Con montos solo si tiene finanzas.cerdas_paradas.ver.
+import { diaCalendario } from "@/lib/fecha-dia";
 import Link from "next/link";
 import { gs, nombreMes } from "@/lib/finanzas/calculos";
 import { ACCION, NOMBRE_CAUSA } from "@/lib/cerdas-paradas/calculo";
@@ -53,7 +54,7 @@ export function VistaParadas({ r, conMontos, base, puedeTarea, detalle, ecografi
                   <tr key={p.id}>
                     <td><CaravanaFicha sowId={p.id} caravana={p.codigo} /> <Link href={`${base}?cerda=${p.id}`} style={{ fontSize: 11, color: "var(--text-muted)", marginLeft: 4 }}>días</Link></td>
                     <td><span style={{ padding: "2px 8px", borderRadius: 999, fontSize: 12, background: p.causa === "VACIA" || p.causa === "ABORTO" ? "var(--danger-subtle)" : "var(--warning-subtle)", color: p.causa === "VACIA" || p.causa === "ABORTO" ? "var(--danger)" : "var(--warning-text)" }}>{NOMBRE_CAUSA[p.causa]}</span></td>
-                    <td>{new Date(`${p.desde}T12:00:00Z`).toLocaleDateString("es-PY")}</td>
+                    <td>{diaCalendario(`${p.desde}T12:00:00Z`).toLocaleDateString("es-PY")}</td>
                     <td style={{ textAlign: "right" }}>{p.dias}{p.alerta && <span title="Pasó el plazo de aviso" aria-label="pasó el plazo de aviso" style={{ color: "var(--danger)", marginLeft: 4 }}>●</span>}</td>
                     {conMontos && <td style={{ textAlign: "right" }}>{gs(p.perdidaGs)}</td>}
                     <td>{ACCION[p.causa]}</td>
@@ -80,7 +81,7 @@ export function VistaParadas({ r, conMontos, base, puedeTarea, detalle, ecografi
                 {ecografias.cerdas.map(c => (
                   <tr key={c.id}>
                     <td><CaravanaFicha sowId={c.id} caravana={c.codigo} /></td>
-                    <td>{new Date(`${c.servicio}T12:00:00Z`).toLocaleDateString("es-PY")}</td>
+                    <td>{diaCalendario(`${c.servicio}T12:00:00Z`).toLocaleDateString("es-PY")}</td>
                     <td style={{ textAlign: "right" }}>{c.dias}</td>
                     <td>Hacer ecografía</td>
                     <td style={{ color: "var(--text-secondary)" }}>Jefatura de Producción</td>
@@ -106,7 +107,7 @@ export function VistaParadas({ r, conMontos, base, puedeTarea, detalle, ecografi
           <table className="kp-table">
             <thead><tr><th>Desde</th><th>Hasta</th><th>Estado</th><th style={{ textAlign: "right" }}>Días</th>{conMontos && <th style={{ textAlign: "right" }}>Pérdida</th>}</tr></thead>
             <tbody>{detalle.tramos.map((t, k) => (
-              <tr key={k}><td>{new Date(`${t.desde}T12:00:00Z`).toLocaleDateString("es-PY")}</td><td>{new Date(`${t.hasta}T12:00:00Z`).toLocaleDateString("es-PY")}</td>
+              <tr key={k}><td>{diaCalendario(`${t.desde}T12:00:00Z`).toLocaleDateString("es-PY")}</td><td>{diaCalendario(`${t.hasta}T12:00:00Z`).toLocaleDateString("es-PY")}</td>
                 <td>{t.estado === "PARADA" ? `Parada · ${NOMBRE_CAUSA[t.causa!]}` : ESTADO[t.estado]}</td><td style={{ textAlign: "right" }}>{t.dias}</td>
                 {conMontos && <td style={{ textAlign: "right" }}>{t.estado === "PARADA" ? gs(t.perdidaGs) : ""}</td>}</tr>
             ))}</tbody>

@@ -1,4 +1,5 @@
 "use client";
+import { diaCalendario } from "@/lib/fecha-dia";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -109,7 +110,7 @@ export function ModalDestete({ farrowing, onClose, onSaved }: Props) {
               <div>{serverError}</div>
               {blockedUntil && (
                 <div style={{ fontWeight: 500, marginTop: 4 }}>
-                  Habilitado a partir de: {new Date(blockedUntil).toLocaleDateString("es-PY")}
+                  Habilitado a partir de: {diaCalendario(blockedUntil).toLocaleDateString("es-PY")}
                 </div>
               )}
             </div>

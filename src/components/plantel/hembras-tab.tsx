@@ -1,4 +1,5 @@
 "use client";
+import { diaCalendario } from "@/lib/fecha-dia";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   IconPlus, IconSearch, IconSkull, IconAlertTriangle,
@@ -142,7 +143,7 @@ function calcAge(birthDate: string | null): string {
 
 function fmtDate(d: string | null): string {
   if (!d) return "—";
-  return new Date(d).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", year: "2-digit" });
+  return diaCalendario(d).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", year: "2-digit" });
 }
 
 function FormSection({ title, children }: { title: string; children: React.ReactNode }) {

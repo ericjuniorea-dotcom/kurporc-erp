@@ -1,4 +1,6 @@
 "use client";
+import { diaCalendario } from "@/lib/fecha-dia";
+import { NumeroOp, useNumerosOp } from "@/components/operaciones/numero-op";
 import { useState, useEffect, useCallback } from "react";
 import { IconLoader2, IconInfoCircle } from "@tabler/icons-react";
 
@@ -34,7 +36,7 @@ interface Parto {
 
 function fmtDate(d: string | null | undefined) {
   if (!d) return "—";
-  return new Date(d).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", year: "2-digit" });
+  return diaCalendario(d).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", year: "2-digit" });
 }
 
 function KpiMini({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
@@ -67,6 +69,8 @@ const CHECK_RESULT_COLOR: Record<string, string> = {
 export function TabReproductivo({ sowId }: { sowId: string }) {
   const [data,    setData]    = useState<{ kpis: KpisRepro; servicios: Servicio[]; partos: Parto[] } | null>(null);
   const [loading, setLoading] = useState(true);
+  const opsServ = useNumerosOp("service_events", (data?.servicios ?? []).map(s => s.id));
+  const opsPartos = useNumerosOp("farrowing_events", (data?.partos ?? []).map(p => p.id));
 
   const load = useCallback(() => {
     setLoading(true);
@@ -114,7 +118,7 @@ export function TabReproductivo({ sowId }: { sowId: string }) {
         <KpiMini label="Nacidos vivos Ø"  value={kpis.nacidosVivoPromedio} sub="por parto" />
       </div>
 
-      {/* Historial de servicios */}
+      {/* Historial de servicios (cada uno con su número de operación) */}
       <div>
         <div style={{ fontSize: 10, fontWeight: 600, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 8 }}>
           Historial de servicios ({servicios.length})
@@ -126,6 +130,7 @@ export function TabReproductivo({ sowId }: { sowId: string }) {
             <table className="kp-table">
               <thead>
                 <tr>
+                  <th>Nº op.</th>
                   <th>Fecha</th>
                   <th>Tipo</th>
                   <th>Verraco / Dosis</th>
@@ -137,6 +142,7 @@ export function TabReproductivo({ sowId }: { sowId: string }) {
                   const chk = s.pregnancyChecks[0];
                   return (
                     <tr key={s.id}>
+                      <td><NumeroOp numero={opsServ[s.id]} chico /></td>
                       <td style={{ fontVariantNumeric: "tabular-nums" }}>{fmtDate(s.serviceDate)}</td>
                       <td>
                         <span style={{
@@ -182,6 +188,7 @@ export function TabReproductivo({ sowId }: { sowId: string }) {
             <table className="kp-table">
               <thead>
                 <tr>
+                  <th>Nº op.</th>
                   <th>Fecha parto</th>
                   <th>NV</th>
                   <th>NM</th>
@@ -194,6 +201,7 @@ export function TabReproductivo({ sowId }: { sowId: string }) {
               <tbody>
                 {partos.map(p => (
                   <tr key={p.id}>
+                    <td><NumeroOp numero={opsPartos[p.id]} chico /></td>
                     <td style={{ fontVariantNumeric: "tabular-nums" }}>{fmtDate(p.startDatetime)}</td>
                     <td style={{ color: "var(--success-text)", fontWeight: 500 }}>{p.bornAlive}</td>
                     <td style={{ color: p.bornDead > 0 ? "var(--danger-text)" : "var(--text-muted)" }}>{p.bornDead}</td>

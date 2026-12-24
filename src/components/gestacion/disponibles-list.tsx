@@ -1,4 +1,5 @@
 "use client";
+import { diaCalendario } from "@/lib/fecha-dia";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import {
   IconSearch, IconChevronRight, IconLoader2, IconDroplet,
@@ -31,7 +32,7 @@ interface DisponibleDetail {
 }
 
 function fmtDate(iso: string) {
-  return new Date(iso).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return diaCalendario(iso).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 function prioridadInfo(row: DisponibleDetail): { label: string; color: string } {

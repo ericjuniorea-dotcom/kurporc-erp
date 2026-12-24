@@ -1,4 +1,5 @@
 "use client";
+import { diaCalendario } from "@/lib/fecha-dia";
 import { useState, useEffect, useCallback } from "react";
 import { useSession, usePermisos } from "@/lib/auth/sesion-cliente";
 import { IconPlus, IconLoader2, IconX, IconAlertTriangle, IconFlame } from "@tabler/icons-react";
@@ -109,7 +110,7 @@ export function PanelNecropsias() {
                     </span>
                   )}
                 </td>
-                <td style={{ fontSize: 11 }}>{new Date(n.fecha).toLocaleDateString("es-PY")}</td>
+                <td style={{ fontSize: 11 }}>{diaCalendario(n.fecha).toLocaleDateString("es-PY")}</td>
               </tr>
             ))}
           </tbody>

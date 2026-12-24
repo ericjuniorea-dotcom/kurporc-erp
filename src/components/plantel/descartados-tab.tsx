@@ -1,4 +1,5 @@
 "use client";
+import { diaCalendario } from "@/lib/fecha-dia";
 import { useState, useEffect, useCallback } from "react";
 import { IconSearch, IconLoader2, IconChevronDown, IconChevronUp, IconX } from "@tabler/icons-react";
 import { EstadoBadgeSow } from "./estado-badge";
@@ -46,12 +47,12 @@ interface SowDescartada {
 
 function fmtDate(d: string | null | undefined): string {
   if (!d) return "—";
-  return new Date(d).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", year: "2-digit" });
+  return diaCalendario(d).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", year: "2-digit" });
 }
 
 function fmtDateLong(d: string | null | undefined): string {
   if (!d) return "—";
-  return new Date(d).toLocaleDateString("es-PY", { day: "2-digit", month: "long", year: "numeric" });
+  return diaCalendario(d).toLocaleDateString("es-PY", { day: "2-digit", month: "long", year: "numeric" });
 }
 
 function calcAge(birthDate: string | null): string {

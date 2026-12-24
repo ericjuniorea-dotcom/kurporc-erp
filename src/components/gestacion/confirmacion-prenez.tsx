@@ -1,4 +1,5 @@
 "use client";
+import { diaCalendario } from "@/lib/fecha-dia";
 import { useState, useEffect, useCallback } from "react";
 import { IconCheck, IconLoader2, IconRefresh } from "@tabler/icons-react";
 
@@ -340,7 +341,7 @@ function PendienteRow({ p, selected, onSelect }: { p: Pendiente; selected: boole
           Cerda {p.identCode}
         </div>
         <div style={{ fontSize: 10, color: "var(--text-muted)", marginTop: 1 }}>
-          {p.diasPostServicio} días post-servicio · {new Date(p.fechaServicio).toLocaleDateString("es-PY")}
+          {p.diasPostServicio} días post-servicio · {diaCalendario(p.fechaServicio).toLocaleDateString("es-PY")}
         </div>
       </div>
       <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 3 }}>

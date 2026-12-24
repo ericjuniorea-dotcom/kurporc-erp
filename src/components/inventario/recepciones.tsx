@@ -1,6 +1,7 @@
 "use client";
 // Recepciones: lo que Finanzas compró y espera entrar al stock. El encargado acepta (con lote y vencimiento)
 // o rechaza. El Administrador General puede anular (queda el registro).
+import { diaCalendario } from "@/lib/fecha-dia";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { IconCheck, IconLoader2, IconTruckDelivery, IconX } from "@tabler/icons-react";
 import { aceptarRecepcion, anularRecepcion, rechazarRecepcion, recepciones } from "@/app/acciones/inventario";
@@ -14,7 +15,7 @@ const ESTADO: Record<string, { t: string; c: string }> = {
   RECHAZADA: { t: "Rechazada", c: "var(--danger-text)" }, ANULADA: { t: "Anulada", c: "var(--text-muted)" },
 };
 const gs = (v: number | null) => (v == null ? "—" : `₲ ${Math.round(v).toLocaleString("es-PY")}`);
-const fecha = (s: string) => new Date(s).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", year: "numeric" });
+const fecha = (s: string) => diaCalendario(s).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", year: "numeric" });
 const num = (v: number) => v.toLocaleString("es-PY", { maximumFractionDigits: 3 });
 
 export function RecepcionesInventario({ puedeRecibir, onCambio }: { puedeRecibir: boolean; onCambio: () => void }) {

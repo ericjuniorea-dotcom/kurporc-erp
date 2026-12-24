@@ -1,4 +1,5 @@
 "use client";
+import { diaCalendario } from "@/lib/fecha-dia";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useSession } from "@/lib/auth/sesion-cliente";
 import { InputNumero } from "@/components/ui/input-numero";
@@ -68,7 +69,7 @@ function semaforoCumplimiento(pct: number) {
 }
 
 function fmtDate(iso: string) {
-  return new Date(iso).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return diaCalendario(iso).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 /* ─── KPIs ───────────────────────────────────────────────────────── */

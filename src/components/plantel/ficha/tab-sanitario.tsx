@@ -1,4 +1,5 @@
 "use client";
+import { diaCalendario } from "@/lib/fecha-dia";
 import { useState, useEffect, useCallback } from "react";
 import { IconLoader2, IconAlertTriangle, IconMedicalCross } from "@tabler/icons-react";
 
@@ -13,7 +14,7 @@ interface AnimalEventItem {
 
 function fmtDate(d: string | null | undefined) {
   if (!d) return "—";
-  return new Date(d).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", year: "2-digit" });
+  return diaCalendario(d).toLocaleDateString("es-PY", { day: "2-digit", month: "2-digit", year: "2-digit" });
 }
 
 const SANIDAD_TYPES = new Set(["TREATMENT", "VACCINATION", "DIAGNOSIS", "HEALTH_ALERT", "OBSERVATION"]);

@@ -1,3 +1,4 @@
+import { diaCalendario } from "@/lib/fecha-dia";
 import prisma from "@/lib/db/prisma";
 import { isoWeekLabel, addDays } from "@/lib/utils";
 import { generarTareasServicio } from "@/lib/tasks/generate";
@@ -186,7 +187,7 @@ export async function createServiceEventForSow(
         alertType:  "SEMEN_DOSE_EXPIRED",
         severity:   "WARNING",
         title:      "Dosis de semen vencida",
-        body:       `La dosis ${doseCode} venció el ${new Date(expiryDate).toLocaleDateString("es-PY")}. Verificar antes de continuar.`,
+        body:       `La dosis ${doseCode} venció el ${diaCalendario(expiryDate).toLocaleDateString("es-PY")}. Verificar antes de continuar.`,
         entityId:   sowId,
         entityType: "SOW",
       },

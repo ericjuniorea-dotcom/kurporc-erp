@@ -1,4 +1,5 @@
 "use client";
+import { diaCalendario } from "@/lib/fecha-dia";
 import { useState, useEffect } from "react";
 import { useSession, usePermisos } from "@/lib/auth/sesion-cliente";
 import { useForm } from "react-hook-form";
@@ -349,7 +350,7 @@ export function ServicioFields({
     if (Array.isArray(json.warnings) && json.warnings.length > 0) setWarnings(json.warnings);
 
     if (json.heatRepeatAlert && json.previousServiceDate) {
-      const fecha = new Date(json.previousServiceDate).toLocaleDateString("es-PY", {
+      const fecha = diaCalendario(json.previousServiceDate).toLocaleDateString("es-PY", {
         day: "2-digit", month: "2-digit", year: "numeric",
       });
       setHeatRepeatMsg(`Repetición de celo registrada. Esta reproductora fue servida el ${fecha}.`);

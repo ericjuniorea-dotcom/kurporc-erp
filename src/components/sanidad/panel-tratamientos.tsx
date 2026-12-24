@@ -1,4 +1,5 @@
 "use client";
+import { diaCalendario } from "@/lib/fecha-dia";
 import { useState, useEffect, useCallback } from "react";
 import { IconPlus, IconLoader2, IconX, IconAlertTriangle } from "@tabler/icons-react";
 import { SowPicker } from "./sow-picker";
@@ -179,7 +180,7 @@ export function PanelTratamientos() {
                     {ESTADOS.slice(1).map(e => <option key={e.value} value={e.value}>{e.label}</option>)}
                   </select>
                 </td>
-                <td style={{ fontSize: 11 }}>{new Date(t.startDate).toLocaleDateString("es-PY")}</td>
+                <td style={{ fontSize: 11 }}>{diaCalendario(t.startDate).toLocaleDateString("es-PY")}</td>
                 <td style={{ fontSize: 11 }}>{t.withdrawalDays > 0 ? `${t.withdrawalDays}d` : "—"}</td>
               </tr>
             ))}

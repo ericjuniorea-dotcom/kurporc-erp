@@ -2,6 +2,7 @@
 // «Ayuda y sugerencias» (Fase 15.1): pestaña plegable en el borde derecho, a media altura.
 // No tapa botones: se arrastra en vertical, recuerda su lugar y se esconde con el teclado del celular.
 // Lo que se manda llega al equipo de KurPorc (panel de plataforma → Buzón).
+import { diaCalendario } from "@/lib/fecha-dia";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { usePathname } from "next/navigation";
 import { IconChevronLeft, IconChevronRight, IconLoader2 } from "@tabler/icons-react";
@@ -176,7 +177,7 @@ export function AyudaSoporte({ oculto = false }: { oculto?: boolean }) {
               {mias.map(m => (
                 <div key={m.id} style={{ fontSize: 12, color: "var(--text-secondary)", background: "var(--bg-base)", borderRadius: 8, padding: 8 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                    <span style={{ color: "var(--text-muted)" }}>{new Date(m.createdAt).toLocaleDateString("es-PY")}</span>
+                    <span style={{ color: "var(--text-muted)" }}>{diaCalendario(m.createdAt).toLocaleDateString("es-PY")}</span>
                     <span style={{ fontWeight: 500, color: "var(--text-primary)" }}>{ESTADO[m.estado] ?? m.estado}</span>
                   </div>
                   <Conversacion m={m} onRespondido={() => setMias(null)} />
