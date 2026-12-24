@@ -4121,3 +4121,44 @@ model CampoAsignacion {
   @@id([organizacionId, modulo, grupo, usuarioId])
   @@map("campo_asignacion")
 }
+
+// Auditoría de la granja: conteo físico de un módulo contra lo que dice el sistema (foto al abrir)
+model ConteoGranja {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizacionId String    @map("organizacion_id")
+  numero         Int
+  modulo         String // PLANTEL | MATERNIDAD
+  estado         String    @default("ABIERTO") // ABIERTO | CERRADO
+  ciego          Boolean   @default(true) // quien cuenta no ve lo que dice el sistema
+  nota           String?
+  creadoPor      String    @map("creado_por")
+  cerradoPor     String?   @map("cerrado_por")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  cerradoEn      DateTime? @map("cerrado_en") @db.Timestamptz(3)
+  resumen        Json?
+  items          ConteoGranjaItem[]
+
+  @@unique([organizacionId, numero])
+  @@index([organizacionId, estado])
+  @@map("conteo_granja")
+}
+
+model ConteoGranjaItem {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  conteoId     String    @map("conteo_id") @db.Uuid
+  tipo         String // HEMBRA | VERRACO | CAMADA | EXTRA (apareció en el galpón y no está en el sistema)
+  referenciaId String?   @map("referencia_id")
+  etiqueta     String // caravana o madre
+  detalle      String? // estado y ubicación según el sistema
+  orden        Int       @default(0)
+  esperado     Int // según el sistema: 1 (el animal) o los lechones de la camada
+  contado      Int? // lo que se vio: null = todavía no se contó
+  nota         String?
+  contadoPor   String?   @map("contado_por")
+  contadoEn    DateTime? @map("contado_en") @db.Timestamptz(3)
+  resueltoOp   Int?      @map("resuelto_op") // número de operación que explica la diferencia
+  conteo       ConteoGranja @relation(fields: [conteoId], references: [id], onDelete: Cascade)
+
+  @@index([conteoId])
+  @@map("conteo_granja_item")
+}

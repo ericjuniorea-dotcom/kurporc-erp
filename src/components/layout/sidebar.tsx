@@ -45,6 +45,7 @@ const NAV_GROUPS = [
     items: [
       { label: "Inventario",   href: "/inventario",   icon: IconTruck,      permiso: "stock.items.ver" },
       { label: "Operaciones",  href: "/operaciones",  icon: IconListNumbers, permiso: "plantel.animales.ver|finanzas.movimientos.ver" },
+      { label: "Auditoría",    href: "/auditoria",    icon: IconClipboardCheck, permiso: "*" },
     ],
   },
   {

@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  IconChecklist, IconCirclePlus, IconClock, IconChevronRight, IconFlame, IconDna2, IconVaccine, IconBowl, IconStethoscope, IconHeartPlus, IconCross, IconArrowsSplit2, IconTruckDelivery,
+  IconChecklist, IconCirclePlus, IconClock, IconChevronRight, IconFlame, IconDna2, IconVaccine, IconBowl, IconStethoscope, IconHeartPlus, IconCross, IconArrowsSplit2, IconTruckDelivery, IconClipboardCheck,
   IconCheck, IconBell, IconBellRinging, IconDownload, IconWifiOff, IconCloudUpload, IconAlertCircle, IconRefresh, IconMessageCircle, IconMicrophone,
   IconMenu2, IconWorld, IconLogout, IconUsersGroup, IconListDetails, IconDots, IconShare2, IconSquarePlus, IconApps,
 } from "@tabler/icons-react";
@@ -20,6 +20,7 @@ import { Repartir } from "./repartir";
 import { Plantel } from "./plantel";
 import { FormTraslados } from "./traslados";
 import { AlimentoMadres } from "./alimento-madres";
+import { ConteoCampo } from "./conteo";
 import type { Entendido } from "@/lib/campo/voz";
 import type { TareaCampo, ModuloCampo } from "@/lib/campo/hoy";
 import { ContextoDatos, FormAlimento, FormCelo, FormServicio, FormTarea, FormVacuna, Hoja, Seccion, cuando, type Cerda, type DatosCampo, type Listo } from "./cargas";
@@ -38,7 +39,7 @@ type HojaAbierta =
   | { tipo: "vacuna"; tarea?: TareaCampo } | { tipo: "alimento"; inicial?: { kg?: number; fecha?: string; texto?: string } }
   | { tipo: "diagnostico"; cerda?: Cerda; tareaId?: string; inicial?: InicialMaternidad } | { tipo: "parto"; cerda?: Cerda; tareaId?: string; inicial?: InicialMaternidad }
   | { tipo: "muerte"; farrowingId?: string; inicial?: InicialMaternidad } | { tipo: "destete"; farrowingId?: string; tareaId?: string; inicial?: InicialMaternidad }
-  | { tipo: "tarea"; tarea: TareaCampo } | { tipo: "repartir" } | { tipo: "traslados" } | { tipo: "avisos" } | { tipo: "voz" } | { tipo: "menu" };
+  | { tipo: "tarea"; tarea: TareaCampo } | { tipo: "repartir" } | { tipo: "traslados" } | { tipo: "conteo" } | { tipo: "avisos" } | { tipo: "voz" } | { tipo: "menu" };
 const DIAS = { hoy: 0, ayer: -1, anteayer: -2 } as const;
 
 const GRUPOS: TareaCampo["grupo"][] = ["Servicios y celos", "Partos y destetes", "Vacunas", "Diagnósticos", "Traslados", "Otras tareas"];
@@ -315,6 +316,7 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
                     {modulo === "MATERNIDAD" && puede.parto && <Opcion i={0} Icono={IconHeartPlus} titulo="Parto" sub="Nacidos vivos, muertos y momificados" onClick={() => setHoja({ tipo: "parto" })} />}
                     {modulo === "MATERNIDAD" && puede.muerte && <Opcion i={1} Icono={IconCross} titulo="Muerte de lechones" sub="Cuántos y la causa" onClick={() => setHoja({ tipo: "muerte" })} />}
                     {modulo === "MATERNIDAD" && puede.destete && <Opcion i={2} Icono={IconArrowsSplit2} titulo="Destete" sub="Destetados, peso y a dónde va la madre" onClick={() => setHoja({ tipo: "destete" })} />}
+                    <Opcion i={5} Icono={IconClipboardCheck} titulo="Conteo de auditoría" sub="Contar animales y compararlos con el sistema" onClick={() => setHoja({ tipo: "conteo" })} />
                     <Opcion i={4} Icono={IconTruckDelivery} titulo="Traslados" sub={modulo === "GESTACION" ? "Enviar a Maternidad y recibir" : "Enviar y recibir animales"} onClick={() => setHoja({ tipo: "traslados" })} />
                     {puede.alimento && <Opcion i={3} Icono={IconBowl} titulo="Alimento" sub="Entrega de balanceado" onClick={() => setHoja({ tipo: "alimento" })} />}
                   </Seccion>
@@ -406,6 +408,7 @@ export function AppCampo({ granja, nombre, modulos, puede, soloLectura }: Props)
         {hoja?.tipo === "parto" && <FormParto cerdaInicial={hoja.cerda} tareaId={hoja.tareaId} inicial={hoja.inicial} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "parto" })} />}
         {hoja?.tipo === "muerte" && <FormMuerte farrowingInicial={hoja.farrowingId} inicial={hoja.inicial} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "muerte" })} />}
         {hoja?.tipo === "destete" && <FormDestete farrowingInicial={hoja.farrowingId} tareaId={hoja.tareaId} inicial={hoja.inicial} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "destete" })} />}
+        {hoja?.tipo === "conteo" && <ConteoCampo onCerrar={() => setHoja(null)} />}
         {hoja?.tipo === "traslados" && modulo && <FormTraslados modulo={modulo} etiqueta={etiquetaModulo} onCerrar={() => setHoja(null)} onListo={l => terminado(l, { tipo: "traslados" })} />}
         {hoja?.tipo === "repartir" && <Repartir modulos={modulos} inicial={modulo} onCerrar={() => { setHoja(null); void cargarTodo(); }} />}
         {hoja?.tipo === "tarea" && <FormTarea tarea={hoja.tarea} onCerrar={() => setHoja(null)} onListo={l => terminado(l, null)} />}
