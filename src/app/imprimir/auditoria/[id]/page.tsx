@@ -22,7 +22,9 @@ export default async function ImprimirConteo({ params, searchParams }: { params:
   const conNumeros = acta || !d.ciego || (sp.numeros === "1" && dirige);
   const org = await prisma.tenant.findUnique({ where: { id: session.user.tenantId }, select: { farmName: true } });
   const granja = session.user.farmName || org?.farmName || "Granja";
-  const esCamada = d.modulo === "MATERNIDAD";
+  const esCamada = d.modulo !== "PLANTEL"; // una cantidad por renglón (madre o lote)
+  const esLote = d.modulo === "INICIACION" || d.modulo === "ENGORDE";
+  const u = d.modulo === "ENGORDE" ? "Cerdos" : d.modulo === "PLANTEL" ? "Animales" : "Lechones";
   const r = d.resumen;
   const difs = d.items.filter(i => i.diferencia);
 
@@ -70,8 +72,8 @@ export default async function ImprimirConteo({ params, searchParams }: { params:
         <>
           <div className="resumen">
             <div>Contados<b>{r.contados} de {r.renglones}</b></div>
-            <div>{esCamada ? "Lechones según sistema" : "Animales según sistema"}<b>{r.esperadoTotal}</b></div>
-            <div>{esCamada ? "Lechones contados" : "Animales vistos"}<b>{r.contadoTotal}</b></div>
+            <div>{u} según sistema<b>{r.esperadoTotal}</b></div>
+            <div>{esCamada ? `${u} contados` : "Animales vistos"}<b>{r.contadoTotal}</b></div>
             <div>Diferencias<b>{r.diferencias}</b></div>
             <div>Faltan<b>{r.faltan}</b></div>
             <div>Sobran / no registrados<b>{r.sobran}</b></div>
@@ -93,9 +95,9 @@ export default async function ImprimirConteo({ params, searchParams }: { params:
 
       <table>
         <thead><tr>
-          <th style={{ width: 28 }}>Nº</th><th>Caravana</th><th>{esCamada ? "Madre / ubicación" : "Estado / ubicación"}</th>
+          <th style={{ width: 28 }}>Nº</th><th>{esLote ? "Lote" : "Caravana"}</th><th>{esLote ? "Fase / corral" : esCamada ? "Madre / ubicación" : "Estado / ubicación"}</th>
           {conNumeros && <th className="casilla">Sistema</th>}
-          <th className="casilla">{esCamada ? "Lechones contados" : "Está ✓ / No ✗"}</th><th className="obs">Observaciones</th>
+          <th className="casilla">{esCamada ? `${u} contados` : "Está ✓ / No ✗"}</th><th className="obs">Observaciones</th>
         </tr></thead>
         <tbody>
           {d.items.filter(i => acta || i.tipo !== "EXTRA").map((i, k) => (
@@ -113,7 +115,7 @@ export default async function ImprimirConteo({ params, searchParams }: { params:
         </tbody>
       </table>
 
-      {!acta && <div className="nota">Anotá lo que ves, no lo que debería haber. {esCamada ? "Contá los lechones de cada madre en su jaula." : "Marcá cada animal presente; los que no encontrás, con ✗."} Después cargalo en KurPorc (Auditoría {d.codigo}).</div>}
+      {!acta && <div className="nota">Anotá lo que ves, no lo que debería haber. {esLote ? "Contá los animales de cada corral (si está vacío, anotá 0)." : esCamada ? "Contá los lechones de cada madre en su jaula." : "Marcá cada animal presente; los que no encontrás, con ✗."} Después cargalo en KurPorc (Auditoría {d.codigo}).</div>}
 
       <div className="firmas">
         <div>{acta ? "Firma de quien contó" : "Contó (nombre y firma)"}<br /><br />Fecha y hora: ____/____/______ ____:____</div>

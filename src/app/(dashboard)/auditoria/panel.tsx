@@ -9,9 +9,13 @@ import type { DetalleConteo, FilaConteo } from "@/lib/auditoria/conteo";
 const tarjeta: React.CSSProperties = { background: "var(--bg-surface)", border: "0.5px solid var(--border-default)", borderRadius: "var(--radius-lg)" };
 const fh = (iso: string | null) => (iso ? new Intl.DateTimeFormat("es-PY", { timeZone: "America/Asuncion", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(iso)) : "—");
 const n = (x: number) => x.toLocaleString("es-PY");
+const MODULO: Record<string, string> = { PLANTEL: "Plantel", MATERNIDAD: "Maternidad", INICIACION: "Iniciación", ENGORDE: "Engorde" };
+const unidad = (m: string) => (m === "ENGORDE" ? "Cerdos" : m === "PLANTEL" ? "Animales" : "Lechones");
+const mesTxt = (m: string) => new Intl.DateTimeFormat("es-PY", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${m}-15T12:00:00Z`));
+type NoCont = { mes: string; modulo: string; faltan: number; sinResolver: number; conteos: number };
 
 export function PanelAuditoria({ inicial, soloLectura }: { inicial: string | null; soloLectura: boolean }) {
-  const [lista, setLista] = useState<{ conteos: FilaConteo[]; dirige: boolean } | null>(null);
+  const [lista, setLista] = useState<{ conteos: FilaConteo[]; dirige: boolean; noContabilizados: NoCont[] } | null>(null);
   const [abierto, setAbierto] = useState<string | null>(inicial);
   const [error, setError] = useState<string | null>(null);
   const cargar = useCallback(() => {
@@ -28,6 +32,24 @@ export function PanelAuditoria({ inicial, soloLectura }: { inicial: string | nul
       </p>
       {error && <div className="kp-alert kp-alert-error">{error}</div>}
       {lista?.dirige && !soloLectura && <Nuevo onAbierto={id => setAbierto(id)} />}
+      {lista && lista.noContabilizados.length > 0 && (
+        <section style={{ ...tarjeta, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", alignItems: "baseline" }}>
+            <h3 style={{ margin: 0, fontSize: 13, fontWeight: 600 }}>Animales no contabilizados</h3>
+            <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>Los que faltaron en los conteos cerrados · la meta es 0 sin resolver</span>
+          </div>
+          <table className="kp-table">
+            <thead><tr><th>Mes</th><th>Módulo</th><th style={{ textAlign: "right" }}>Conteos</th><th style={{ textAlign: "right" }}>Faltaron</th><th style={{ textAlign: "right" }}>Sin explicar</th></tr></thead>
+            <tbody>{lista.noContabilizados.map(f => (
+              <tr key={`${f.mes}-${f.modulo}`}>
+                <td style={{ textTransform: "capitalize" }}>{mesTxt(f.mes)}</td><td>{MODULO[f.modulo] ?? f.modulo}</td>
+                <td style={{ textAlign: "right" }}>{f.conteos}</td><td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{n(f.faltan)}</td>
+                <td style={{ textAlign: "right", fontWeight: 600, color: f.sinResolver ? "var(--danger-text)" : "var(--success-text)" }}>{f.sinResolver ? n(f.sinResolver) : "0 ✓"}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </section>
+      )}
       <section style={{ ...tarjeta, overflowX: "auto" }}>
         <table className="kp-table" style={{ minWidth: 760 }}>
           <thead><tr><th>Conteo</th><th>Módulo</th><th>Abierto</th><th>Estado</th><th style={{ textAlign: "right" }}>Contados</th><th style={{ textAlign: "right" }}>Diferencias</th><th /></tr></thead>
@@ -71,6 +93,8 @@ function Nuevo({ onAbierto }: { onAbierto: (id: string) => void }) {
         <select className="kp-input" value={modulo} onChange={e => setModulo(e.target.value)}>
           <option value="MATERNIDAD">Maternidad: los lechones de cada madre</option>
           <option value="PLANTEL">Plantel: cada hembra y verraco por caravana</option>
+          <option value="INICIACION">Iniciación: los lechones de cada lote</option>
+          <option value="ENGORDE">Engorde: los cerdos de cada lote</option>
         </select></label>
       <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, paddingBottom: 8 }}>
         <input type="checkbox" checked={ciego} onChange={e => setCiego(e.target.checked)} /> A ciegas (quien cuenta no ve lo que dice el sistema)
@@ -119,7 +143,8 @@ function Conteo({ id, soloLectura, onVolver }: { id: string; soloLectura: boolea
   if (error && !d) return <div className="kp-alert kp-alert-error">{error}</div>;
   if (!d) return <div style={{ padding: 24, color: "var(--text-muted)" }}><IconLoader2 size={15} className="animate-spin" /> Cargando…</div>;
   const r = d.resumen;
-  const esCamada = d.modulo === "MATERNIDAD";
+  const esCamada = d.modulo !== "PLANTEL"; // se cuenta una cantidad por renglón (madre o lote)
+  const u = unidad(d.modulo);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -139,7 +164,7 @@ function Conteo({ id, soloLectura, onVolver }: { id: string; soloLectura: boolea
       {error && <div className="kp-alert kp-alert-error">{error}</div>}
 
       <section style={{ ...tarjeta, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
-        {[["Contados", `${n(r.contados)} de ${n(r.renglones)}`], [esCamada ? "Lechones según sistema" : "Animales según sistema", d.ocultaEsperado ? "oculto" : n(r.esperadoTotal)], [esCamada ? "Lechones contados" : "Animales vistos", n(r.contadoTotal)],
+        {[["Contados", `${n(r.contados)} de ${n(r.renglones)}`], [`${u} según sistema`, d.ocultaEsperado ? "oculto" : n(r.esperadoTotal)], [esCamada ? `${u} contados` : "Animales vistos", n(r.contadoTotal)],
           ["Diferencias", d.ocultaEsperado ? "al cerrar" : n(r.diferencias)], ["Faltan", d.ocultaEsperado ? "—" : n(r.faltan)], ["Sobran", d.ocultaEsperado ? "—" : n(r.sobran)]].map(([t, v], i) => (
           <div key={t} style={{ padding: "10px 14px", borderLeft: i ? "0.5px solid var(--border-default)" : "none" }}>
             <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{t}</div>
@@ -161,7 +186,7 @@ function Conteo({ id, soloLectura, onVolver }: { id: string; soloLectura: boolea
 
       <section style={{ ...tarjeta, overflowX: "auto" }}>
         <table className="kp-table" style={{ minWidth: 760 }}>
-          <thead><tr><th>Caravana</th><th>Según el sistema</th>{!d.ocultaEsperado && <th style={{ textAlign: "right" }}>Sistema</th>}<th>Contado</th><th>Diferencia y qué hacer</th></tr></thead>
+          <thead><tr><th>{d.modulo === "INICIACION" || d.modulo === "ENGORDE" ? "Lote" : "Caravana"}</th><th>Según el sistema</th>{!d.ocultaEsperado && <th style={{ textAlign: "right" }}>Sistema</th>}<th>Contado</th><th>Diferencia y qué hacer</th></tr></thead>
           <tbody>
             {items.map(i => (
               <tr key={i.id} style={{ background: i.diferencia ? "var(--danger-subtle)" : undefined }}>

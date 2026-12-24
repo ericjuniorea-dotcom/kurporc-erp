@@ -58,6 +58,12 @@ export function ConteoCampo({ onCerrar }: { onCerrar: () => void }) {
           <button type="button" className="kpc-fila" disabled={ocupado} onClick={() => void nuevo("PLANTEL")} style={{ ["--sep-izq" as string]: "16px" } as React.CSSProperties}>
             <span className="kpc-fila-cuerpo"><span className="kpc-fila-titulo" style={{ display: "block" }}>Plantel</span><span className="kpc-fila-sub">Cada hembra y verraco por caravana</span></span><IconChevronRight size={17} className="kpc-chev" />
           </button>
+          <button type="button" className="kpc-fila" disabled={ocupado} onClick={() => void nuevo("INICIACION")} style={{ ["--sep-izq" as string]: "16px" } as React.CSSProperties}>
+            <span className="kpc-fila-cuerpo"><span className="kpc-fila-titulo" style={{ display: "block" }}>Iniciación</span><span className="kpc-fila-sub">Los lechones de cada lote (corral)</span></span><IconChevronRight size={17} className="kpc-chev" />
+          </button>
+          <button type="button" className="kpc-fila" disabled={ocupado} onClick={() => void nuevo("ENGORDE")} style={{ ["--sep-izq" as string]: "16px" } as React.CSSProperties}>
+            <span className="kpc-fila-cuerpo"><span className="kpc-fila-titulo" style={{ display: "block" }}>Engorde</span><span className="kpc-fila-sub">Los cerdos de cada lote (corral)</span></span><IconChevronRight size={17} className="kpc-chev" />
+          </button>
         </Seccion>
       )}
     </Hoja>
@@ -92,7 +98,7 @@ function Contar({ id, onVolver }: { id: string; onVolver: () => void }) {
   }, [d, q, soloFaltan]);
 
   if (!d) return <Hoja titulo="Conteo" onCerrar={onVolver}>{error ? <div className="kpc-error">{error}</div> : <div className="kpc-vacio">Cargando…</div>}</Hoja>;
-  const camada = d.modulo === "MATERNIDAD";
+  const camada = d.modulo !== "PLANTEL"; // una cantidad por renglón (madre o lote)
   const cerrado = d.estado !== "ABIERTO";
   const r = d.resumen;
   const extras = d.items.filter(i => i.tipo === "EXTRA");
@@ -104,7 +110,7 @@ function Contar({ id, onVolver }: { id: string; onVolver: () => void }) {
       </div>
       <Falla texto={error} />
       <label className="kpc-buscar"><IconSearch size={17} stroke={1.5} aria-hidden />
-        <input type="search" inputMode="numeric" autoComplete="off" placeholder="Buscar caravana" value={q} onChange={e => setQ(e.target.value)} aria-label="Buscar caravana" />
+        <input type="search" inputMode="numeric" autoComplete="off" placeholder={camada && d.modulo !== "MATERNIDAD" ? "Buscar lote" : "Buscar caravana"} value={q} onChange={e => setQ(e.target.value)} aria-label="Buscar caravana" />
       </label>
       <div className="kpc-seg" role="group">
         <button type="button" aria-pressed={!soloFaltan} onClick={() => setSoloFaltan(false)}>Todos</button>

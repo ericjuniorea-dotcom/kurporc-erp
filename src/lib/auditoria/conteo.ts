@@ -11,7 +11,11 @@ import { plantelHembras } from "@/lib/campo/plantel";
 export const MODULOS_CONTEO = {
   PLANTEL: { etiqueta: "Plantel", detalle: "Cada hembra y cada verraco por caravana: está o no está" },
   MATERNIDAD: { etiqueta: "Maternidad", detalle: "Los lechones de cada madre" },
+  INICIACION: { etiqueta: "Iniciación", detalle: "Los lechones de cada lote (corral)" },
+  ENGORDE: { etiqueta: "Engorde", detalle: "Los cerdos de cada lote (corral)" },
 } as const;
+/** En qué se cuenta cada módulo: animal por animal (está / no está) o una cantidad por renglón. */
+export const porCantidad = (modulo: string) => modulo !== "PLANTEL";
 export type ModuloConteo = keyof typeof MODULOS_CONTEO;
 export const esModuloConteo = (x: unknown): x is ModuloConteo => typeof x === "string" && x in MODULOS_CONTEO;
 
@@ -33,6 +37,18 @@ async function fotoDelSistema(org: string, modulo: ModuloConteo): Promise<ItemNu
       ...verracos.map((v, i) => ({ tipo: "VERRACO", referenciaId: v.id, etiqueta: v.caravanaCode || v.identCode, detalle: ["Verraco", v.galponAssigned && `Galpón ${v.galponAssigned}`].filter(Boolean).join(" · "), orden: 10_000 + i, esperado: 1 })),
     ];
   }
+  if (modulo === "INICIACION") {
+    const ls = await prisma.nurseryBatch.findMany({ where: { tenantId: org, isActive: true, currentCount: { gt: 0 } }, orderBy: { entryDate: "asc" },
+      select: { id: true, batchCode: true, phase: true, entryDate: true, currentCount: true, pen: { select: { number: true } } } });
+    return ls.map((l, i) => ({ tipo: "LOTE", referenciaId: l.id, etiqueta: l.batchCode,
+      detalle: [l.phase === "PHASE_2" ? "Fase 2" : "Fase 1", l.pen?.number && `Corral ${l.pen.number}`, `día ${Math.floor((Date.now() - l.entryDate.getTime()) / 86_400_000)}`].filter(Boolean).join(" · "), orden: i, esperado: l.currentCount }));
+  }
+  if (modulo === "ENGORDE") {
+    const ls = await prisma.growingBatch.findMany({ where: { tenantId: org, status: "ACTIVE", currentCount: { gt: 0 } }, orderBy: { entryDate: "asc" },
+      select: { id: true, batchCode: true, entryDate: true, currentCount: true, sitio: true } });
+    return ls.map((l, i) => ({ tipo: "LOTE", referenciaId: l.id, etiqueta: l.batchCode,
+      detalle: [l.sitio, `día ${Math.floor((Date.now() - l.entryDate.getTime()) / 86_400_000)}`].filter(Boolean).join(" · "), orden: i, esperado: l.currentCount }));
+  }
   const { hembras } = await plantelHembras(org);
   return hembras.filter(h => h.estado === "Lactando").map((h, i) => ({
     tipo: "CAMADA", referenciaId: h.id, etiqueta: h.caravana, detalle: [`día ${h.dias} de lactancia`, h.donde].filter(Boolean).join(" · "), orden: i, esperado: h.lechones ?? 0,
@@ -41,7 +57,7 @@ async function fotoDelSistema(org: string, modulo: ModuloConteo): Promise<ItemNu
 
 export async function abrirConteo(org: string, usuarioId: string, modulo: ModuloConteo, ciego: boolean, nota?: string) {
   const items = await fotoDelSistema(org, modulo);
-  if (!items.length) throw new Error(modulo === "MATERNIDAD" ? "No hay madres con lechones para contar." : "No hay animales en el plantel.");
+  if (!items.length) throw new Error(modulo === "MATERNIDAD" ? "No hay madres con lechones para contar." : modulo === "PLANTEL" ? "No hay animales en el plantel." : `No hay lotes con animales en ${MODULOS_CONTEO[modulo].etiqueta}.`);
   return prisma.$transaction(async tx => {
     const ultimo = await tx.conteoGranja.aggregate({ where: { organizacionId: org }, _max: { numero: true } });
     const c = await tx.conteoGranja.create({ data: { organizacionId: org, numero: (ultimo._max.numero ?? 0) + 1, modulo, ciego, nota: nota || null, creadoPor: usuarioId } });
@@ -62,6 +78,9 @@ export function diferenciaDe(i: { tipo: string; etiqueta: string; esperado: numb
   }
   const d = i.contado - i.esperado;
   if (d === 0) return null;
+  if (i.tipo === "LOTE") return d < 0
+    ? { tipo: "falta", cantidad: -d, texto: `Lote ${i.etiqueta}: faltan ${-d} (sistema ${i.esperado}, contados ${i.contado})${i.contado === 0 ? " · el corral está vacío" : ""}`, sugerencia: "¿Muertes sin cargar? ¿Se vendieron o pasaron a otro lote sin cargarlo? Si nada lo explica, son animales no contabilizados." }
+    : { tipo: "sobra", cantidad: d, texto: `Lote ${i.etiqueta}: sobran ${d} (sistema ${i.esperado}, contados ${i.contado})`, sugerencia: "¿Entró un traslado o un destete sin cargar a este lote, o se cargaron muertes de más?" };
   return d < 0
     ? { tipo: "falta", cantidad: -d, texto: `Madre ${i.etiqueta}: faltan ${-d} lechón${d === -1 ? "" : "es"} (sistema ${i.esperado}, contados ${i.contado})`, sugerencia: "¿Murieron y no se cargó? Cargá la muerte con la causa. Si se donaron a otra madre, cargá la adopción." }
     : { tipo: "sobra", cantidad: d, texto: `Madre ${i.etiqueta}: sobran ${d} lechón${d === 1 ? "" : "es"} (sistema ${i.esperado}, contados ${i.contado})`, sugerencia: "¿Recibió lechones de otra madre (adopción sin cargar) o el parto se cargó con menos vivos?" };
@@ -118,3 +137,41 @@ export async function listarConteos(org: string) {
   }));
 }
 export type FilaConteo = Awaited<ReturnType<typeof listarConteos>>[number];
+
+/**
+ * Animales no contabilizados: los que faltaron en los conteos cerrados (por mes y módulo) y cuántos siguen sin una
+ * operación que los explique. Es el indicador que siguen las granjas que no pierden animales sin saber por qué.
+ */
+export async function noContabilizados(org: string, meses = 6) {
+  const desde = new Date(); desde.setMonth(desde.getMonth() - (meses - 1)); desde.setDate(1); desde.setHours(0, 0, 0, 0);
+  const cs = await prisma.conteoGranja.findMany({ where: { organizacionId: org, estado: "CERRADO", cerradoEn: { gte: desde } },
+    select: { modulo: true, cerradoEn: true, items: { select: { tipo: true, etiqueta: true, esperado: true, contado: true, resueltoOp: true } } } });
+  const mes = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Asuncion", year: "numeric", month: "2-digit" }).format(d);
+  const filas = new Map<string, { mes: string; modulo: string; faltan: number; sinResolver: number; conteos: number }>();
+  for (const c of cs) {
+    const k = `${mes(c.cerradoEn!)}|${c.modulo}`;
+    const f = filas.get(k) ?? { mes: mes(c.cerradoEn!), modulo: c.modulo, faltan: 0, sinResolver: 0, conteos: 0 };
+    f.conteos++;
+    for (const i of c.items) {
+      const d = diferenciaDe(i);
+      if (!d || (d.tipo !== "falta" && d.tipo !== "no_aparecio")) continue;
+      f.faltan += d.cantidad;
+      if (!i.resueltoOp) f.sinResolver += d.cantidad;
+    }
+    filas.set(k, f);
+  }
+  return [...filas.values()].sort((a, b) => b.mes.localeCompare(a.mes) || a.modulo.localeCompare(b.modulo));
+}
+
+/** Para los avisos del tablero: diferencias sin resolver y módulos que hace mucho no se cuentan. */
+export async function avisosAuditoria(org: string) {
+  const [abiertasSinResolver, ultimos, camadas] = await Promise.all([
+    prisma.conteoGranjaItem.findMany({ where: { resueltoOp: null, contado: { not: null }, conteo: { organizacionId: org, estado: "CERRADO" } }, select: { tipo: true, etiqueta: true, esperado: true, contado: true } }),
+    prisma.conteoGranja.groupBy({ by: ["modulo"], where: { organizacionId: org }, _max: { createdAt: true } }),
+    prisma.farrowingEvent.count({ where: { tenantId: org, weaning: null, sow: { isActive: true } } }),
+  ]);
+  const sinResolver = abiertasSinResolver.filter(i => diferenciaDe(i)).length;
+  const ultimo = (m: string) => ultimos.find(u => u.modulo === m)?._max.createdAt ?? null;
+  const dias = (d: Date | null) => (d ? Math.floor((Date.now() - d.getTime()) / 86_400_000) : null);
+  return { sinResolver, diasMaternidad: camadas ? dias(ultimo("MATERNIDAD")) : null, diasPlantel: dias(ultimo("PLANTEL")), hayConteos: ultimos.length > 0 };
+}

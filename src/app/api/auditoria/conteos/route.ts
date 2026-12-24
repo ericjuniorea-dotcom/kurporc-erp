@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "@/lib/auth/config";
 import { getPermisos } from "@/lib/permisos/servidor";
-import { abrirConteo, esModuloConteo, listarConteos, puedeDirigir } from "@/lib/auditoria/conteo";
+import { abrirConteo, esModuloConteo, listarConteos, noContabilizados, puedeDirigir } from "@/lib/auditoria/conteo";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,8 @@ export async function GET() {
   if (!session) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
   const permisos = await getPermisos();
   if (!permisos) return NextResponse.json({ error: "Sin acceso" }, { status: 403 });
-  return NextResponse.json({ conteos: await listarConteos(session.user.tenantId), dirige: puedeDirigir(permisos) }, { headers: { "Cache-Control": "no-store" } });
+  const [conteos, noCont] = await Promise.all([listarConteos(session.user.tenantId), noContabilizados(session.user.tenantId)]);
+  return NextResponse.json({ conteos, noContabilizados: noCont, dirige: puedeDirigir(permisos) }, { headers: { "Cache-Control": "no-store" } });
 }
 
 const nuevo = z.object({ modulo: z.string(), ciego: z.boolean().default(true), nota: z.string().trim().max(300).optional() });

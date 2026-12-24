@@ -199,6 +199,14 @@ export async function tableroGranja(tenantId: string) {
   if (atrasadas) operativos.push({ nivel: "atencion", href: "/maternidad", texto: `${atrasadas} camada${atrasadas === 1 ? "" : "s"} pasó los ${metaLact} días de lactancia: programá el destete` });
   if (partos7) operativos.push({ nivel: "info", href: "/gestacion", texto: `${partos7} parto${partos7 === 1 ? "" : "s"} esperado${partos7 === 1 ? "" : "s"} en los próximos 7 días: prepará las salas` });
   if (tareasVencidas) operativos.push({ nivel: "atencion", href: "/tareas", texto: `${tareasVencidas} tarea${tareasVencidas === 1 ? "" : "s"} de sanidad vencida${tareasVencidas === 1 ? "" : "s"}` });
+  // Auditoría: diferencias de conteos sin resolver y conteos atrasados (Maternidad cada semana, plantel cada mes)
+  try {
+    const { avisosAuditoria } = await import("@/lib/auditoria/conteo");
+    const a = await avisosAuditoria(tenantId);
+    if (a.sinResolver) operativos.push({ nivel: "atencion", href: "/auditoria", texto: `Auditoría: ${a.sinResolver} diferencia${a.sinResolver === 1 ? "" : "s"} de conteo sin resolver (cargá lo que faltó y anotá su operación)` });
+    if (a.hayConteos && a.diasMaternidad !== null && a.diasMaternidad > 7) operativos.push({ nivel: "info", href: "/auditoria", texto: `Hace ${a.diasMaternidad} días que no se cuentan los lechones de Maternidad (recomendado: cada semana)` });
+    if (a.hayConteos && a.diasPlantel !== null && a.diasPlantel > 31) operativos.push({ nivel: "info", href: "/auditoria", texto: `Hace ${a.diasPlantel} días que no se cuenta el plantel (recomendado: cada mes)` });
+  } catch (e) { console.error("[avisos auditoria]", e); }
   // Transferencias de animales: lo que espera ser recibido o enviado en cada módulo
   await generarOrdenesMaternidad(tenantId).catch(e => console.error("[ordenes-maternidad]", e));
   for (const t of await pendientesPorModulo(tenantId)) {
