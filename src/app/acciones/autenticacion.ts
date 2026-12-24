@@ -17,6 +17,19 @@ export type Resultado = { ok: true; destino?: string } | { ok: false; error: str
 const DOMINIO_GESTIONADAS = "usuarios.kurporc.com";
 const MENSAJE_BLOQUEO = "Demasiados intentos fallidos. Esperá unos minutos y volvé a probar.";
 const MENSAJE_CREDENCIALES = "Correo o contraseña incorrectos.";
+// A los 10 ingresos fallidos seguidos la cuenta queda bloqueada hasta que el Administrador General le da una contraseña
+// nueva desde Equipo. El Administrador General no se bloquea así (nadie podría desbloquearlo): para él sigue la espera
+// por intentos y la recuperación por correo.
+const MAX_INTENTOS = 10;
+const MENSAJE_CUENTA_BLOQUEADA = "Tu cuenta quedó bloqueada por 10 intentos fallidos. Pedile al administrador de tu granja que te dé una contraseña nueva (Equipo → Nueva contraseña).";
+
+async function avisarBloqueo(usuarioId: string, nombre: string) {
+  try {
+    const duenos = await prisma.miembro.findMany({ where: { esPropietario: true, organizacion: { miembros: { some: { userId: usuarioId } } } }, select: { userId: true, organizacionId: true } });
+    const { avisarUsuario } = await import("@/lib/campo/push");
+    await Promise.all(duenos.map(d => avisarUsuario(d.organizacionId, d.userId, { titulo: "Cuenta bloqueada", cuerpo: `La cuenta de ${nombre} quedó bloqueada por 10 intentos fallidos. Desbloqueala en Equipo → Nueva contraseña.`, url: "/equipo", etiqueta: `bloqueo-${usuarioId}` }).catch(() => 0)));
+  } catch { /* el aviso nunca frena el ingreso */ }
+}
 
 /** Solo rutas internas: evita redirigir a otro sitio con ?next=https://… */
 export async function destinoSeguro(next: string | null | undefined, porDefecto = "/dashboard"): Promise<string> {
@@ -51,11 +64,32 @@ async function ingresar(email: string, clave: string, next: string | null, metod
     return { ok: false, error: MENSAJE_BLOQUEO };
   }
 
+  // Cuenta bloqueada por intentos: no se prueba la contraseña
+  const cuenta = await prisma.user.findUnique({ where: { email }, select: { id: true, name: true, tenantId: true, intentosFallidos: true, bloqueadaEn: true } }).catch(() => null);
+  if (cuenta?.bloqueadaEn) {
+    await registrarAuditoria("LOGIN_BLOQUEADO", "users", cuenta.id, { email, metodo, motivo: "cuenta_bloqueada" }, ctx);
+    return { ok: false, error: MENSAJE_CUENTA_BLOQUEADA };
+  }
+
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithPassword({ email, password: clave, options: captcha ? { captchaToken: captcha } : undefined });
 
   if (error || !data.user) {
     await consumirIntento("ingresoFallido", claveLimite);
+    // Contraseña equivocada de una cuenta que existe: se cuenta; a los 10 seguidos se bloquea
+    if (cuenta && error?.code === "invalid_credentials") {
+      const n = (await prisma.user.update({ where: { id: cuenta.id }, data: { intentosFallidos: { increment: 1 } }, select: { intentosFallidos: true } })).intentosFallidos;
+      const dueno = await prisma.miembro.count({ where: { userId: cuenta.id, esPropietario: true } });
+      if (n >= MAX_INTENTOS && !dueno) {
+        await prisma.user.update({ where: { id: cuenta.id }, data: { bloqueadaEn: new Date() } });
+        await registrarAuditoria("CUENTA_BLOQUEADA", "users", cuenta.id, { email, metodo, intentos: n }, { ...ctx, organizacionId: cuenta.tenantId });
+        await avisarBloqueo(cuenta.id, cuenta.name);
+        return { ok: false, error: MENSAJE_CUENTA_BLOQUEADA };
+      }
+      await registrarAuditoria("LOGIN_FALLIDO", "users", null, { email, metodo, motivo: error.code, intentos: n, detalle: diagnostico(error) }, ctx);
+      const quedan = MAX_INTENTOS - n;
+      return { ok: false, error: !dueno && quedan <= 3 ? `${MENSAJE_CREDENCIALES} Te quedan ${quedan} intento${quedan === 1 ? "" : "s"} antes de que se bloquee la cuenta.` : MENSAJE_CREDENCIALES };
+    }
     await registrarAuditoria("LOGIN_FALLIDO", "users", null,
       { email, metodo, motivo: error?.code ?? "desconocido", detalle: diagnostico(error) }, ctx);
     if (!error?.code) console.error("[ingreso]", diagnostico(error));
@@ -66,6 +100,7 @@ async function ingresar(email: string, clave: string, next: string | null, metod
   }
 
   await limpiarIntentos("ingresoFallido", claveLimite);
+  if (cuenta?.intentosFallidos) await prisma.user.update({ where: { id: cuenta.id }, data: { intentosFallidos: 0 } }).catch(() => {});
   // Un ingreso nuevo nunca arrastra el modo «Ver ERP» de una sesión anterior
   (await cookies()).set("kp_plataforma", "", { path: "/", maxAge: 0 });
   const u = await prisma.user.findUnique({ where: { authUserId: data.user.id }, select: { id: true, tenantId: true, isActive: true } });

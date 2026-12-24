@@ -6,7 +6,7 @@ import { IconBrandWhatsapp, IconCopy, IconLoader2, IconUserPlus, IconX } from "@
 import { Aviso } from "@/components/auth/marco-auth";
 import {
   actualizarMiembro, cambiarEstadoMiembro, crearCuentaGestionada, invitarPersona, quitarMiembro,
-  resolverSolicitud, restablecerClaveGestionada, revocarInvitacion,
+  resolverSolicitud, restablecerClaveMiembro, revocarInvitacion,
 } from "@/app/acciones/equipo";
 import { MatrizPermisos, resumenPermisos, type PermisoUI } from "./matriz-permisos";
 import { PestanaActividad, PestanaRoles, TransferirPropiedad, type EventoActividad, type RolFila } from "./pestanas-extra";
@@ -17,6 +17,7 @@ type Miembro = {
   id: string; nombre: string; email: string; avatarUrl: string | null; userId: string; cargo: string; estado: string; datos?: string | null;
   esPropietario: boolean; gestionada: boolean; rolId: string | null; rol: string; granjas: string[]; unidades: string[];
   limiteCompraGs: string | null; ajustes: { clave: string; efecto: string }[]; ultimoAcceso: string | null;
+  bloqueada?: boolean; intentosFallidos?: number;
 };
 type Props = {
   yo: string; codigoEmpresa: string;
@@ -130,15 +131,21 @@ export function PanelEquipo(p: Props) {
                       <span style={{ fontSize: 11, padding: "2px 8px", borderRadius: 999, background: m.estado === "ACTIVO" ? "var(--success-subtle)" : "var(--warning-subtle)", color: m.estado === "ACTIVO" ? "var(--success-text)" : "var(--warning-text)" }}>
                         {m.estado === "ACTIVO" ? "Activo" : "Suspendido"}
                       </span>
+                      {m.bloqueada && <div style={{ marginTop: 4 }}><span title="10 intentos fallidos: no puede entrar hasta que le des una contraseña nueva" style={{ fontSize: 11, padding: "2px 8px", borderRadius: 999, background: "var(--danger-subtle)", color: "var(--danger-text)" }}>Bloqueada</span></div>}
+                      {!m.bloqueada && (m.intentosFallidos ?? 0) >= 3 && <div style={{ marginTop: 4, fontSize: 10.5, color: "var(--warning-text)" }}>{m.intentosFallidos} intentos fallidos</div>}
                     </td>
                     <td style={{ padding: "10px 12px", whiteSpace: "nowrap", textAlign: "right" }}>
                       {editable && p.puedo.editar && <button type="button" className="btn" style={{ height: 28, fontSize: 11.5 }} onClick={() => { setMsg(null); setFormulario({ modo: "editar", miembro: m }); }}>Permisos</button>}{" "}
-                      {editable && m.gestionada && p.puedo.gestionada && (
-                        <button type="button" className="btn" style={{ height: 28, fontSize: 11.5 }} disabled={pendiente}
-                          onClick={() => { setMsg(null); iniciar(async () => {
-                            const r = await restablecerClaveGestionada({ miembroId: m.id });
-                            setMsg(r.ok ? { tipo: "ok", texto: `Contraseña temporal nueva de ${m.nombre}: ${r.clave} (se la va a pedir cambiar al entrar)` } : { tipo: "error", texto: r.error });
-                          }); }}>Nueva clave</button>
+                      {editable && (m.gestionada ? p.puedo.gestionada : p.puedo.sinLimite) && (
+                        <button type="button" className={m.bloqueada ? "btn btn-primary" : "btn"} style={{ height: 28, fontSize: 11.5 }} disabled={pendiente}
+                          title={m.bloqueada ? "Desbloquear y darle una contraseña temporal" : "Darle una contraseña temporal (la cambia al entrar)"}
+                          onClick={() => {
+                            if (!window.confirm(`¿Darle una contraseña nueva a ${m.nombre}?${m.bloqueada ? " Se desbloquea la cuenta." : ""} La que tiene deja de servir y al entrar le va a pedir que la cambie.`)) return;
+                            setMsg(null); iniciar(async () => {
+                              const r = await restablecerClaveMiembro({ miembroId: m.id });
+                              setMsg(r.ok ? { tipo: "ok", texto: `Contraseña temporal de ${m.nombre}: ${r.clave} — dásela en persona o por mensaje. Al entrar le va a pedir que elija una propia.${m.bloqueada ? " La cuenta quedó desbloqueada." : ""}` } : { tipo: "error", texto: r.error });
+                            });
+                          }}>{m.bloqueada ? "Desbloquear" : "Nueva contraseña"}</button>
                       )}{" "}
                       {editable && p.puedo.suspender && (
                         <button type="button" className="btn" style={{ height: 28, fontSize: 11.5 }} disabled={pendiente}

@@ -7,10 +7,10 @@ import { cookies, headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import prisma from "@/lib/db/prisma";
-import { COOKIE_ORG, getUsuario } from "@/lib/auth/config";
+import { COOKIE_ORG, getSession, getUsuario } from "@/lib/auth/config";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CLAVES_PERMISOS, conVer } from "@/lib/permisos/catalogo";
-import { ErrorPermiso, permisosDeMiembro, requirePermiso, type Permisos } from "@/lib/permisos/servidor";
+import { ErrorPermiso, getPermisos, permisosDeMiembro, puede, requirePermiso, type Permisos } from "@/lib/permisos/servidor";
 import { ipDe, registrarAuditoria, userAgentDe } from "@/lib/seguridad/auditoria";
 import { consumirIntento } from "@/lib/seguridad/limites";
 
@@ -167,6 +167,39 @@ export async function crearCuentaGestionada(datos: z.input<typeof gestionadaSche
     await registrarAuditoria("MIEMBRO_INVITADO", "users", perfil.id, { tipo: "cuenta_gestionada", usuario: d.usuario }, await ctx(session.user.id, o));
     revalidatePath("/equipo");
     return { ok: true, usuario: d.usuario, codigo: org.codigoUnion, clave };
+  } catch (e) { return manejar(e); }
+}
+
+/**
+ * Contraseña nueva para una persona del equipo (y la desbloquea si estaba bloqueada por intentos). Le queda una
+ * contraseña temporal que la app le pide cambiar al entrar.
+ *  · Usuarios de operario (sin correo): quien puede crear esas cuentas.
+ *  · Cuentas con correo: solo el Administrador General (la contraseña es la de esa persona en KurPorc).
+ * Nunca la propia (para eso: Seguridad de la cuenta) ni la del Administrador General.
+ */
+export async function restablecerClaveMiembro(datos: { miembroId: string }): Promise<R<{ clave: string }>> {
+  try {
+    const session = await getSession();
+    const permisos = await getPermisos();
+    if (!session || !permisos) return { ok: false, error: "Tu sesión se cerró. Ingresá de nuevo." };
+    const m = await prisma.miembro.findFirst({
+      where: { id: datos.miembroId, organizacionId: session.user.tenantId },
+      select: { esPropietario: true, perfil: { select: { id: true, authUserId: true, tipoAcceso: true, bloqueadaEn: true } } },
+    });
+    if (!m || !m.perfil.authUserId) return { ok: false, error: "Esa persona no es parte de tu organización." };
+    if (m.perfil.id === session.user.id) return { ok: false, error: "Tu propia contraseña se cambia en Seguridad de la cuenta." };
+    if (m.esPropietario) return { ok: false, error: "Al Administrador General no se le cambia la contraseña desde acá." };
+    const gestionada = m.perfil.tipoAcceso === "GESTIONADA";
+    if (gestionada ? !puede(permisos, "equipo.miembros.crear_gestionada") : !permisos.esPropietario)
+      return { ok: false, error: gestionada ? "No tenés permiso para cambiar contraseñas de operarios." : "Solo el Administrador General puede darle una contraseña nueva a una cuenta con correo." };
+    const clave = claveTemporal();
+    const { error } = await createAdminClient().auth.admin.updateUserById(m.perfil.authUserId, { password: clave });
+    if (error) return { ok: false, error: "No se pudo cambiar la contraseña." };
+    await prisma.user.update({ where: { id: m.perfil.id }, data: { debeCambiarClave: true, intentosFallidos: 0, bloqueadaEn: null } });
+    const c = await ctx(session.user.id, session.user.tenantId);
+    await registrarAuditoria("PERMISOS_CAMBIADOS", "users", m.perfil.id, { tipo: "clave_restablecida", desbloqueada: !!m.perfil.bloqueadaEn }, c);
+    if (m.perfil.bloqueadaEn) await registrarAuditoria("CUENTA_DESBLOQUEADA", "users", m.perfil.id, { por: session.user.id }, c);
+    return { ok: true, clave };
   } catch (e) { return manejar(e); }
 }
 

@@ -30,7 +30,7 @@ export default async function EquipoPage() {
       orderBy: [{ esPropietario: "desc" }, { createdAt: "asc" }],
       select: {
         id: true, cargo: true, estado: true, esPropietario: true, alcanceGranjas: true, alcanceUnidades: true, limiteCompraGs: true, rolId: true,
-        perfil: { select: { id: true, name: true, email: true, avatarUrl: true, ultimoAcceso: true, tipoAcceso: true, fechaNacimiento: true, documento: true, phone: true } },
+        perfil: { select: { id: true, name: true, email: true, avatarUrl: true, ultimoAcceso: true, tipoAcceso: true, bloqueadaEn: true, intentosFallidos: true, fechaNacimiento: true, documento: true, phone: true } },
         rol: { select: { nombre: true } },
         granjas: { select: { granjaId: true } }, unidades: { select: { unidadId: true } },
         permisosAjuste: { select: { permisoClave: true, efecto: true } },
@@ -96,6 +96,7 @@ export default async function EquipoPage() {
             limiteCompraGs: m.limiteCompraGs === null ? null : m.limiteCompraGs.toString(),
             ajustes: m.permisosAjuste.map(a => ({ clave: a.permisoClave, efecto: a.efecto })),
             ultimoAcceso: m.perfil.ultimoAcceso?.toISOString() ?? null,
+            bloqueada: !!m.perfil.bloqueadaEn, intentosFallidos: m.perfil.intentosFallidos,
             // Datos de la persona: solo con permiso de datos personales (o el dueño)
             datos: verDatos ? datosPersona(m.perfil) : null,
           }))}

@@ -356,6 +356,8 @@ model User {
   proveedorLogin     String       @default("email") // google | email | gestionada
   tipoAcceso         TipoAcceso   @default(NORMAL)
   debeCambiarClave   Boolean      @default(false)
+  intentosFallidos   Int          @default(0) @map("intentos_fallidos") // ingresos con contraseña equivocada seguidos
+  bloqueadaEn        DateTime?    @map("bloqueada_en") @db.Timestamptz(3) // 10 seguidos: bloqueada hasta que el administrador le da una clave nueva
   declaraMayorEdad   Boolean      @default(false)
   onboardingCompleto Boolean      @default(false)
   ultimoAcceso       DateTime?

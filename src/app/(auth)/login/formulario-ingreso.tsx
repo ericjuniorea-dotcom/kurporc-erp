@@ -16,6 +16,7 @@ type Modo = "correo" | "usuario";
 const ERRORES_URL: Record<string, string> = {
   auth: "No se pudo completar el ingreso. Si acabás de confirmar tu correo, ingresá con tu correo y contraseña.",
   inactiva: "Tu cuenta está desactivada. Hablá con el administrador de tu organización.",
+  bloqueada: "Tu cuenta quedó bloqueada por 10 intentos fallidos. Pedile al administrador de tu granja que te dé una contraseña nueva (Equipo → Nueva contraseña).",
   inactividad: "Por seguridad cerramos tu sesión porque pasaron 30 minutos sin usar KurPorc. Ingresá de nuevo.",
 };
 

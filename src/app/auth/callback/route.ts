@@ -20,11 +20,16 @@ export async function GET(request: NextRequest) {
     if (!error && data.user) {
       const u = await prisma.user.findUnique({
         where: { authUserId: data.user.id },
-        select: { id: true, tenantId: true, isActive: true },
+        select: { id: true, tenantId: true, isActive: true, bloqueadaEn: true },
       });
       if (u && !u.isActive) {
         await supabase.auth.signOut();
         return NextResponse.redirect(`${origin}/login?error=inactiva`);
+      }
+      // Bloqueada por 10 intentos fallidos: tampoco entra con Google o un enlace hasta que el administrador la desbloquee
+      if (u?.bloqueadaEn) {
+        await supabase.auth.signOut();
+        return NextResponse.redirect(`${origin}/login?error=bloqueada`);
       }
       // Con qué entró ahora: la identidad usada más recientemente. app_metadata.provider es la PRIMERA con la que se
       // creó la cuenta: una cuenta creada con correo que entra con Google quedaba anotada como «email».
